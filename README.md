@@ -3,9 +3,9 @@
 
 **Detect the pattern. Trace the money. Reveal the network.**
 
-EvidenceOS is a hackathon prototype for investigating suspicious financial activity across accounts, transactions, merchants, and devices. It combines deterministic transaction-monitoring rules, relationship analysis, explainable heuristic risk scores, an interactive investigation interface, and a Gemini-assisted multi-stage investigation workflow.
+EvidenceOS is a financial fraud investigation prototype designed to help analysts move beyond isolated transaction alerts and understand connected suspicious activity. Its strongest implemented capabilities are multi-pattern transaction monitoring, relationship-based investigation, an interactive graph interface, case-management workflows, synthetic scenario evaluation, and a five-stage Gemini-assisted investigation pipeline. We are currently developing the machine-learning layer to complement the existing rule-based detector.
 
-> **Prototype and scope notice:** EvidenceOS currently uses a synthetic demonstration dataset. Its primary fraud-detection engine is a TypeScript rule-based engine, not a trained machine-learning fraud classifier. The repository also contains an earlier document-evidence / MSME investigation workflow and an optional Python backend. Features and limitations are described below as they exist in the code; this project does not claim production banking readiness.
+> **Current development status:** The working fraud-detection baseline is rule-based and runs on synthetic banking data. We are actively working on the ML component so that learned anomaly signals can complement—not silently replace—the existing rules. The ML component is a work in progress and is not presented as a completed or validated model. The repository also contains an earlier document-evidence / MSME workflow and an optional Python backend.
 
 ---
 
@@ -49,7 +49,7 @@ EvidenceOS uses AI assistance, but the fraud-detection engine and the investigat
 
 The primary fraud engine in `shared/fraudDetectionEngine.ts` is deterministic TypeScript logic. It applies predefined conditions and manually assigned feature contributions to produce alerts and heuristic risk scores.
 
-**The current repository does not implement a trained Isolation Forest or LightGBM fraud model.** It does not include a demonstrated model-training pipeline, an independently held-out temporal test set, or validated production model metrics. Do not describe the current detector as a trained ML classifier.
+**ML development is currently in progress.** The current committed fraud detector remains the deterministic TypeScript baseline; a trained Isolation Forest or LightGBM model is not yet available as a completed, validated part of the main detection pipeline. The intended next step is to train and compare ML approaches against the existing rules using a reproducible evaluation setup. Until that work is integrated and tested, the prototype should not be described as already running a trained ML classifier.
 
 ### Gemini investigation workflow
 
@@ -99,7 +99,7 @@ The primary fraud demo runs through the Node.js / Express application and TypeSc
 | AI assistance | Google Gemini through `@google/genai` | Investigation analysis and question answering |
 | Optional service | Python FastAPI | External delegated processing when configured |
 
-**Not currently claimed as implemented in the main fraud detector:** trained Isolation Forest, LightGBM, SHAP explanations, Neo4j graph storage, or Adaption Labs model optimisation. Cytoscape.js is used for frontend graph rendering; it should not be confused with a backend graph database or a trained graph neural network.
+**ML roadmap:** the team is working on adding and evaluating a machine-learning detector alongside the current rule engine. Isolation Forest and LightGBM are candidate approaches, subject to the available labels and evaluation results. They are development targets, not completed capabilities. Cytoscape.js currently provides frontend graph visualisation; it is not a graph database or a graph neural network.
 
 ## Repository structure
 
@@ -207,17 +207,15 @@ When reporting a run, disclose:
 
 Do not report an accuracy or performance number unless it was produced by a reproducible run and its evaluation setup is stated. Do not present a heuristic risk score as a probability of fraud.
 
-## Known limitations and security status
+## Current scope and responsible use
 
-- The primary fraud detector is rule-based; no trained ML fraud model is currently implemented.
-- Synthetic planted scenarios are not representative of the full diversity, noise, drift, and adversarial behaviour of real banking data.
-- Some graph and risk indicators are heuristic. A manually assigned value is not a computed graph metric.
-- Gemini-generated analysis can be incorrect. Identifier validation does not guarantee semantic entailment between a source and a claim; human review remains necessary.
-- Account-takeover and shared-device signals are only as reliable as the device and session attributes supplied by the synthetic dataset.
-- The Node / Express branch API currently does not establish authentication and authorisation middleware for those branch routes. It is not safe to expose as a public or production banking API.
-- Process-level demo state is not a substitute for tenant-isolated, durable production storage.
-- Firestore rules do not automatically secure requests handled directly by the Node / Express server.
-- The repository includes a separate earlier document-evidence / MSME workflow. Do not assume its Python graph or financial analysis modules power the main fraud detector.
+- The demo uses synthetic, planted scenarios. Results are useful for testing the implemented workflow, not proof of performance on real-world or unseen fraud.
+- Risk scores are heuristic prioritisation signals, not calibrated fraud probabilities. Some graph indicators remain illustrative rather than calculated graph metrics.
+- Gemini-generated findings require human review. The current validator checks identifier existence; it does not prove every cited source semantically supports a claim.
+- Device and account-takeover signals depend on the quality of the supplied device and session data.
+- The branch API does not yet have complete authentication, authorisation, and tenant-isolation controls. Do not expose it publicly or use it with production banking data.
+- Process-level demo state is not production-grade persistent storage, and Firestore security rules do not automatically protect requests handled directly by the Express server.
+- The repository also contains an earlier document-evidence / MSME workflow; its Python modules should not be mistaken for the main fraud detector.
 
 Use synthetic or appropriately authorised and anonymised data. Do not connect this prototype to live payment rails or production banking systems. Alerts and suggested actions are for human investigation; they must not automatically trigger account freezes, transaction reversals, or allegations of wrongdoing.
 
@@ -231,9 +229,18 @@ Use synthetic or appropriately authorised and anonymised data. Do not connect th
 6. Add authentication, authorisation, tenant isolation, audit logging, and secure deployment controls before any real-data use.
 7. Only then evaluate additional models or training-optimisation tools through controlled experiments.
 
-## Project status
+## Project status and strengths
 
-EvidenceOS is a prototype / hackathon project. Its current strengths are a substantial synthetic investigation workflow, deterministic fraud-pattern detection, interactive relationship exploration, and Gemini-assisted investigation. Its current limitations—especially the absence of a trained fraud ML model, independent generalisation evaluation, and production-grade API security—are explicit and should be considered when assessing the project.
+EvidenceOS already brings several important parts of a fraud-investigation workflow into one prototype:
+
+- **Multi-pattern detection baseline:** a configurable rule engine that identifies several suspicious transaction behaviours rather than relying on a single threshold.
+- **Network-oriented investigation:** connected accounts, transfers, merchants, and devices can be explored together instead of reviewing each alert in isolation.
+- **AI-assisted investigation:** a structured five-stage Gemini workflow supports evidence analysis, reasoning, validation checks, and recommended investigative next steps.
+- **Investigator workflow:** dashboards, alerts, cases, notes, simulations, and evaluation are integrated into the application.
+- **Reproducible demo foundation:** synthetic data generation and planted scenarios make it possible to demonstrate and test investigation flows without using private banking records.
+- **Active ML development:** the team is working to add a machine-learning layer and evaluate it against the current deterministic baseline. This is ongoing work, not a claim that a trained model is already deployed.
+
+EvidenceOS is a hackathon prototype, not a production banking platform. The team is extending its existing rule-based and graph-investigation foundation with ML and stronger evaluation. The current implementation and remaining work are described transparently above.
 
 ---
 
