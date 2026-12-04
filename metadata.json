@@ -1,0 +1,8 @@
+{
+  "name": "EvidenceOS",
+  "description": "An institutional financial intelligence platform that monitors connected financial accounts, identifies suspicious transaction patterns, discovers coordinated fraud networks and generates explainable, evidence-backed investigation findings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

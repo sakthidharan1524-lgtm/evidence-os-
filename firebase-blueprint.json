@@ -1,0 +1,475 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated EvidenceOS analyst profile with strictly isolated PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["analyst"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "businessName", "role", "createdAt", "updatedAt"]
+    },
+    "BankBranch": {
+      "title": "BankBranch",
+      "description": "Simulated bank branch entity for Coimbatore Rural Bank - Demo Branch.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ifsc_code": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "total_accounts": { "type": "number" },
+        "total_transactions": { "type": "number" },
+        "total_merchants": { "type": "number" },
+        "total_devices": { "type": "number" },
+        "synthetic_ environment": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "branch_id", "branch_name", "ifsc_code", "region", "district", "state", "total_accounts", "total_transactions", "total_merchants", "total_devices", "createdAt", "updatedAt"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Synthetic bank account record in Coimbatore Rural Bank - Demo Branch.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "account_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customer_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "account_type": { "type": "string", "enum": ["savings", "salary", "current", "merchant_settlement"] },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "opening_date": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "current_balance": { "type": "number" },
+        "average_monthly_balance": { "type": "number" },
+        "kyc_status": { "type": "string", "enum": ["VERIFIED", "PENDING_REKYC", "ENHANCED_DUE_DILIGENCE"] },
+        "occupation_or_business": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "state": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "registered_device_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "risk_score": { "type": "number" },
+        "risk_level": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "UNDER_REVIEW", "RESTRICTED", "DORMANT"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "account_id", "customer_name", "account_type", "branch_id", "opening_date", "current_balance", "average_monthly_balance", "kyc_status", "occupation_or_business", "city", "state", "registered_device_id", "risk_score", "risk_level", "status", "createdAt"]
+    },
+    "BankTransaction": {
+      "title": "BankTransaction",
+      "description": "Synthetic financial transaction across UPI, IMPS, NEFT, ATM, POS, or Internet banking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transaction_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender_account_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiver_account_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiver_type": { "type": "string", "enum": ["account", "merchant", "beneficiary"] },
+        "merchant_id": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "beneficiary_id": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "transaction_type": { "type": "string", "enum": ["TRANSFER", "MERCHANT_PAYMENT", "SETTLEMENT", "CASH_WITHDRAWAL", "SALARY_CREDIT", "INVOICE_SETTLEMENT"] },
+        "channel": { "type": "string", "enum": ["UPI", "IMPS", "NEFT", "ATM", "POS", "Internet banking"] },
+        "timestamp": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "device_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["COMPLETED", "FAILED", "REVERSED", "PENDING"] },
+        "balance_before": { "type": "number" },
+        "balance_after": { "type": "number" },
+        "risk_score": { "type": "number" },
+        "is_suspicious": { "type": "boolean" },
+        "flag_reasons": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "transaction_id", "branch_id", "sender_account_id", "receiver_account_id", "receiver_type", "merchant_id", "beneficiary_id", "amount", "currency", "transaction_type", "channel", "timestamp", "device_id", "location", "status", "balance_before", "balance_after", "risk_score", "is_suspicious", "flag_reasons", "createdAt"]
+    },
+    "MerchantEntity": {
+      "title": "MerchantEntity",
+      "description": "Synthetic merchant connected to Coimbatore Rural Bank - Demo Branch.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchant_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchant_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "settlement_account_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "risk_score": { "type": "number" },
+        "risk_level": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "total_volume": { "type": "number" },
+        "transaction_count": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "merchant_id", "branch_id", "merchant_name", "category", "settlement_account_id", "city", "risk_score", "risk_level", "total_volume", "transaction_count", "createdAt"]
+    },
+    "BeneficiaryEntity": {
+      "title": "BeneficiaryEntity",
+      "description": "Registered transfer beneficiary in the synthetic bank dataset.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beneficiary_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beneficiary_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bank_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ifsc_prefix": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "risk_score": { "type": "number" },
+        "linked_account_count": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "beneficiary_id", "branch_id", "beneficiary_name", "bank_name", "ifsc_prefix", "city", "risk_score", "linked_account_count", "createdAt"]
+    },
+    "DeviceEntity": {
+      "title": "DeviceEntity",
+      "description": "Synthetic device and terminal telemetry metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "device_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "device_fingerprint": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "device_type": { "type": "string", "enum": ["Android Mobile", "iOS Mobile", "Web Browser", "POS Terminal", "ATM Terminal"] },
+        "os_version": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "ip_subnet": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "primary_location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "linked_account_count": { "type": "number" },
+        "risk_score": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "device_id", "branch_id", "device_fingerprint", "device_type", "os_version", "ip_subnet", "primary_location", "linked_account_count", "risk_score", "createdAt"]
+    },
+    "FraudAlert": {
+      "title": "FraudAlert",
+      "description": "Explainable deterministic fraud intelligence alert with evidence references.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alert_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alert_category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "risk_score": { "type": "number" },
+        "severity": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "primary_account_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "related_account_ids": { "type": "array" },
+        "related_transaction_ids": { "type": "array" },
+        "detection_reason": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["OPEN", "UNDER_REVIEW", "ESCALATED", "RESOLVED", "DISMISSED"] },
+        "detected_at": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "alert_id", "branch_id", "alert_category", "title", "risk_score", "severity", "primary_account_id", "related_account_ids", "related_transaction_ids", "detection_reason", "status", "detected_at", "createdAt", "updatedAt"]
+    },
+    "InvestigationCase": {
+      "title": "InvestigationCase",
+      "description": "Bank fraud investigation case record linking suspicious accounts, alerts, and transactions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "case_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["Open", "Under Review", "Escalated", "Resolved", "Closed"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "primary_account_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "linked_alert_ids": { "type": "array" },
+        "linked_account_ids": { "type": "array" },
+        "linked_transaction_ids": { "type": "array" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "assigned_investigator": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "case_id", "branch_id", "title", "status", "priority", "primary_account_id", "linked_alert_ids", "linked_account_ids", "linked_transaction_ids", "summary", "assigned_investigator", "createdAt", "updatedAt"]
+    },
+    "InvestigationNote": {
+      "title": "InvestigationNote",
+      "description": "Immutable investigator note attached to a fraud investigation case.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "note_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "case_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "note_text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "note_id", "case_id", "author", "note_text", "createdAt"]
+    },
+    "FraudSimulationRun": {
+      "title": "FraudSimulationRun",
+      "description": "Isolated synthetic fraud scenario execution record in the Fraud Simulation Lab.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "run_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scenario_type": { "type": "string", "enum": ["mule_network", "circular_transfer", "transaction_structuring", "suspicious_merchant", "velocity_spike", "account_takeover"] },
+        "injected_transaction_count": { "type": "number" },
+        "detected_alert_count": { "type": "number" },
+        "max_risk_score": { "type": "number" },
+        "is_isolated_simulation": { "type": "boolean" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "run_id", "branch_id", "scenario_type", "injected_transaction_count", "detected_alert_count", "max_risk_score", "is_isolated_simulation", "summary", "createdAt"]
+    },
+    "DatasetMetadata": {
+      "title": "DatasetMetadata",
+      "description": "Metadata and version tracking for the seeded synthetic bank branch dataset.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataset_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "branch_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "seed": { "type": "number" },
+        "account_count": { "type": "number" },
+        "transaction_count": { "type": "number" },
+        "merchant_count": { "type": "number" },
+        "device_count": { "type": "number" },
+        "beneficiary_count": { "type": "number" },
+        "alert_count": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "dataset_id", "branch_id", "branch_name", "version", "seed", "account_count", "transaction_count", "merchant_count", "device_count", "beneficiary_count", "alert_count", "createdAt", "updatedAt"]
+    },
+    "EvaluationGroundTruth": {
+      "title": "EvaluationGroundTruth",
+      "description": "Server-restricted ground-truth scenario labels used exclusively by the Evaluation Engine and never accessible to the fraud detector or client.",
+      "type": "object",
+      "properties": {
+        "scenario_id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scenario_type": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "involved_account_ids": { "type": "array" },
+        "involved_transaction_ids": { "type": "array" }
+      },
+      "required": ["scenario_id", "scenario_type", "involved_account_ids", "involved_transaction_ids"]
+    },
+    "EvidenceDocument": {
+      "title": "EvidenceDocument",
+      "description": "Uploaded financial evidence document metadata and verification state.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["financial_statements", "banking_documents", "gst_tax_documents", "transaction_documents", "registration_documents", "credit_history_documents", "financial_document", "business_transaction", "operational_document", "supporting_evidence", "identity", "bank", "financial_statement", "loan", "transaction_evidence"] },
+        "subcategory": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "fileSize": { "type": "number" },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "uploadStatus": { "type": "string", "enum": ["uploaded", "processing", "failed"] },
+        "ocrStatus": { "type": "string", "enum": ["pending", "completed", "partial", "failed", "not_applicable"] },
+        "verificationStatus": { "type": "string", "enum": ["Extracted", "Complete", "Missing Information", "Unreadable", "Inconsistent", "Requires Manual Review", "Insufficient Evidence"] },
+        "extractedSummary": { "type": "string", "minLength": 0, "maxLength": 2000 },
+        "isDemo": { "type": "boolean" },
+        "processingPurpose": { "type": "string", "minLength": 5, "maxLength": 240 },
+        "authorizedBySubmitter": { "type": "boolean" },
+        "containsThirdPartyPii": { "type": "boolean" },
+        "piiRedactionApplied": { "type": "boolean" },
+        "retentionPolicyDays": { "type": "number" },
+        "accessScope": { "type": "string", "enum": ["workspace_authorized_only", "restricted_owner_only"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessId", "fileName", "category", "subcategory", "fileSize", "mimeType", "uploadStatus", "ocrStatus", "verificationStatus", "extractedSummary", "isDemo", "processingPurpose", "authorizedBySubmitter", "containsThirdPartyPii", "piiRedactionApplied", "retentionPolicyDays", "accessScope", "createdAt", "updatedAt"]
+    },
+    "ManualCorrection": {
+      "title": "ManualCorrection",
+      "description": "Immutable audit record of a manual analyst correction on an OCR-extracted field.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fieldName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "originalValue": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "correctedValue": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "documentId", "recordId", "fieldName", "originalValue", "correctedValue", "reason", "createdAt"]
+    },
+    "FindingReview": {
+      "title": "FindingReview",
+      "description": "Analyst review state and investigation notes for a verification finding.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "findingId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["Critical", "Warning", "Information", "Resolved", "Requires Manual Review"] },
+        "analystNote": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "findingId", "status", "analystNote", "createdAt", "updatedAt"]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "Immutable chronological audit trail record separating AI, user, and simulation actions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceCategory": { "type": "string", "enum": ["ai_generated", "user_modification", "hypothetical_simulation", "system_ingestion", "privacy_governance"] },
+        "eventType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "affectedRecord": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actionResult": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sourceCategory", "eventType", "affectedRecord", "actionResult", "detail", "createdAt"]
+    },
+    "MultiAgentRun": {
+      "title": "MultiAgentRun",
+      "description": "Persisted orchestrated 5-agent EvidenceOS investigation run summary with provenance counts and validation gate status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "query": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "finalSummary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["completed", "completed_with_warnings", "failed"] },
+        "riskLevel": { "type": "string", "enum": ["low", "moderate", "elevated", "high"] },
+        "validationGatePassed": { "type": "boolean" },
+        "verifiedCount": { "type": "number" },
+        "rejectedCount": { "type": "number" },
+        "recommendationCount": { "type": "number" },
+        "orchestratorIterations": { "type": "number" },
+        "totalDurationMs": { "type": "number" },
+        "citedDocumentIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "businessId",
+        "query",
+        "finalSummary",
+        "status",
+        "riskLevel",
+        "validationGatePassed",
+        "verifiedCount",
+        "rejectedCount",
+        "recommendationCount",
+        "orchestratorIterations",
+        "totalDurationMs",
+        "citedDocumentIds",
+        "createdAt"
+      ]
+    },
+    "PrivacyPolicySetting": {
+      "title": "PrivacyPolicySetting",
+      "description": "Owner-isolated workspace data retention, PII minimisation, and raw document access control settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultRetentionDays": { "type": "number" },
+        "autoRedactPersonalIdentifiers": { "type": "boolean" },
+        "requireSubmitterAuthorization": { "type": "boolean" },
+        "restrictRawDocumentToPrivilegedRoles": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "businessId",
+        "defaultRetentionDays",
+        "autoRedactPersonalIdentifiers",
+        "requireSubmitterAuthorization",
+        "restrictRawDocumentToPrivilegedRoles",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private analyst profile isolated to the owning user."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/BankBranch" },
+      "description": "Simulated bank branch metadata records."
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Synthetic bank accounts for Coimbatore Rural Bank - Demo Branch."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/BankTransaction" },
+      "description": "Synthetic financial transactions across branch channels."
+    },
+    "/merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/MerchantEntity" },
+      "description": "Synthetic merchants and settlement account mappings."
+    },
+    "/beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/BeneficiaryEntity" },
+      "description": "Synthetic transfer beneficiaries."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceEntity" },
+      "description": "Synthetic device telemetry and terminal fingerprints."
+    },
+    "/fraud_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/FraudAlert" },
+      "description": "Explainable deterministic fraud intelligence alerts."
+    },
+    "/investigations/{investigationId}": {
+      "schema": { "$ref": "#/entities/InvestigationCase" },
+      "description": "Bank fraud investigation cases and status tracking."
+    },
+    "/investigation_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/InvestigationNote" },
+      "description": "Append-only investigator notes linked to investigation cases."
+    },
+    "/simulation_runs/{runId}": {
+      "schema": { "$ref": "#/entities/FraudSimulationRun" },
+      "description": "Isolated synthetic fraud scenario runs in the Fraud Simulation Lab."
+    },
+    "/dataset_metadata/{datasetId}": {
+      "schema": { "$ref": "#/entities/DatasetMetadata" },
+      "description": "Version and record counts for the seeded synthetic bank branch dataset."
+    },
+    "/evaluation_ground_truth/{truthId}": {
+      "schema": { "$ref": "#/entities/EvaluationGroundTruth" },
+      "description": "Server-restricted ground-truth scenario labels completely blocked from client and detection access."
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/EvidenceDocument" },
+      "description": "User-owned authorized business evidence document records with privacy & retention metadata."
+    },
+    "/manualCorrections/{correctionId}": {
+      "schema": { "$ref": "#/entities/ManualCorrection" },
+      "description": "Append-only OCR manual correction trail."
+    },
+    "/findingReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/FindingReview" },
+      "description": "Analyst review state and resolution notes on findings."
+    },
+    "/auditEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AuditEvent" },
+      "description": "Immutable chronological audit log including privacy & governance actions."
+    },
+    "/multiAgentRuns/{runId}": {
+      "schema": { "$ref": "#/entities/MultiAgentRun" },
+      "description": "Persisted orchestrated 5-agent EvidenceOS investigation run records."
+    },
+    "/privacyPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/PrivacyPolicySetting" },
+      "description": "Owner-isolated workspace data retention and PII minimisation policies."
+    }
+  }
+}

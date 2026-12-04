@@ -1,0 +1,855 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core identity & validation primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'businessName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'businessName', 'role', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isBoundedString(data.email, 3, 254)
+        && isBoundedString(data.displayName, 1, 120)
+        && isBoundedString(data.businessName, 1, 120)
+        && data.role == 'analyst'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: BankBranch
+    function isValidBranch(data) {
+      return data.keys().hasAll([
+          'ownerId', 'branch_id', 'branch_name', 'ifsc_code', 'region',
+          'district', 'state', 'total_accounts', 'total_transactions',
+          'total_merchants', 'total_devices', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'branch_id', 'branch_name', 'ifsc_code', 'region',
+          'district', 'state', 'total_accounts', 'total_transactions',
+          'total_merchants', 'total_devices', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.branch_id)
+        && isBoundedString(data.branch_name, 1, 120)
+        && isBoundedString(data.ifsc_code, 4, 32)
+        && isBoundedString(data.region, 1, 80)
+        && isBoundedString(data.district, 1, 80)
+        && isBoundedString(data.state, 1, 80)
+        && data.total_accounts is number && data.total_accounts >= 0 && data.total_accounts <= 50000
+        && data.total_transactions is number && data.total_transactions >= 0 && data.total_transactions <= 500000
+        && data.total_merchants is number && data.total_merchants >= 0 && data.total_merchants <= 10000
+        && data.total_devices is number && data.total_devices >= 0 && data.total_devices <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: BankAccount
+    function isValidAccount(data) {
+      return data.keys().hasAll([
+          'ownerId', 'account_id', 'customer_name', 'account_type', 'branch_id',
+          'opening_date', 'current_balance', 'average_monthly_balance',
+          'kyc_status', 'occupation_or_business', 'city', 'state',
+          'registered_device_id', 'risk_score', 'risk_level', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'account_id', 'customer_name', 'account_type', 'branch_id',
+          'opening_date', 'current_balance', 'average_monthly_balance',
+          'kyc_status', 'occupation_or_business', 'city', 'state',
+          'registered_device_id', 'risk_score', 'risk_level', 'status', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.account_id)
+        && isBoundedString(data.customer_name, 1, 120)
+        && data.account_type in ['savings', 'salary', 'current', 'merchant_settlement']
+        && isValidShortId(data.branch_id)
+        && isBoundedString(data.opening_date, 4, 40)
+        && data.current_balance is number
+        && data.average_monthly_balance is number
+        && data.kyc_status in ['VERIFIED', 'PENDING_REKYC', 'ENHANCED_DUE_DILIGENCE']
+        && isBoundedString(data.occupation_or_business, 1, 120)
+        && isBoundedString(data.city, 1, 80)
+        && isBoundedString(data.state, 1, 80)
+        && isValidShortId(data.registered_device_id)
+        && data.risk_score is number && data.risk_score >= 0 && data.risk_score <= 100
+        && data.risk_level in ['Low', 'Medium', 'High', 'Critical']
+        && data.status in ['ACTIVE', 'UNDER_REVIEW', 'RESTRICTED', 'DORMANT']
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: BankTransaction
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'ownerId', 'transaction_id', 'branch_id', 'sender_account_id',
+          'receiver_account_id', 'receiver_type', 'merchant_id', 'beneficiary_id',
+          'amount', 'currency', 'transaction_type', 'channel', 'timestamp',
+          'device_id', 'location', 'status', 'balance_before', 'balance_after',
+          'risk_score', 'is_suspicious', 'flag_reasons', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'transaction_id', 'branch_id', 'sender_account_id',
+          'receiver_account_id', 'receiver_type', 'merchant_id', 'beneficiary_id',
+          'amount', 'currency', 'transaction_type', 'channel', 'timestamp',
+          'device_id', 'location', 'status', 'balance_before', 'balance_after',
+          'risk_score', 'is_suspicious', 'flag_reasons', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.transaction_id)
+        && isValidShortId(data.branch_id)
+        && isValidShortId(data.sender_account_id)
+        && isValidShortId(data.receiver_account_id)
+        && data.receiver_type in ['account', 'merchant', 'beneficiary']
+        && isBoundedString(data.merchant_id, 0, 64)
+        && isBoundedString(data.beneficiary_id, 0, 64)
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && data.currency == 'INR'
+        && data.transaction_type in ['TRANSFER', 'MERCHANT_PAYMENT', 'SETTLEMENT', 'CASH_WITHDRAWAL', 'SALARY_CREDIT', 'INVOICE_SETTLEMENT']
+        && data.channel in ['UPI', 'IMPS', 'NEFT', 'ATM', 'POS', 'Internet banking']
+        && isBoundedString(data.timestamp, 4, 40)
+        && isValidShortId(data.device_id)
+        && isBoundedString(data.location, 1, 120)
+        && data.status in ['COMPLETED', 'FAILED', 'REVERSED', 'PENDING']
+        && data.balance_before is number
+        && data.balance_after is number
+        && data.risk_score is number && data.risk_score >= 0 && data.risk_score <= 100
+        && data.is_suspicious is bool
+        && data.flag_reasons is list
+        && data.flag_reasons.size() <= 10
+        && (data.flag_reasons.size() == 0 || (data.flag_reasons[0] is string && data.flag_reasons[0].size() <= 160))
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: MerchantEntity
+    function isValidMerchant(data) {
+      return data.keys().hasAll([
+          'ownerId', 'merchant_id', 'branch_id', 'merchant_name', 'category',
+          'settlement_account_id', 'city', 'risk_score', 'risk_level',
+          'total_volume', 'transaction_count', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'merchant_id', 'branch_id', 'merchant_name', 'category',
+          'settlement_account_id', 'city', 'risk_score', 'risk_level',
+          'total_volume', 'transaction_count', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.merchant_id)
+        && isValidShortId(data.branch_id)
+        && isBoundedString(data.merchant_name, 1, 120)
+        && isBoundedString(data.category, 1, 80)
+        && isValidShortId(data.settlement_account_id)
+        && isBoundedString(data.city, 1, 80)
+        && data.risk_score is number && data.risk_score >= 0 && data.risk_score <= 100
+        && data.risk_level in ['Low', 'Medium', 'High', 'Critical']
+        && data.total_volume is number && data.total_volume >= 0
+        && data.transaction_count is number && data.transaction_count >= 0
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: BeneficiaryEntity
+    function isValidBeneficiary(data) {
+      return data.keys().hasAll([
+          'ownerId', 'beneficiary_id', 'branch_id', 'beneficiary_name',
+          'bank_name', 'ifsc_prefix', 'city', 'risk_score',
+          'linked_account_count', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'beneficiary_id', 'branch_id', 'beneficiary_name',
+          'bank_name', 'ifsc_prefix', 'city', 'risk_score',
+          'linked_account_count', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.beneficiary_id)
+        && isValidShortId(data.branch_id)
+        && isBoundedString(data.beneficiary_name, 1, 120)
+        && isBoundedString(data.bank_name, 1, 120)
+        && isBoundedString(data.ifsc_prefix, 4, 20)
+        && isBoundedString(data.city, 1, 80)
+        && data.risk_score is number && data.risk_score >= 0 && data.risk_score <= 100
+        && data.linked_account_count is number && data.linked_account_count >= 0
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: DeviceEntity
+    function isValidDevice(data) {
+      return data.keys().hasAll([
+          'ownerId', 'device_id', 'branch_id', 'device_fingerprint',
+          'device_type', 'os_version', 'ip_subnet', 'primary_location',
+          'linked_account_count', 'risk_score', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'device_id', 'branch_id', 'device_fingerprint',
+          'device_type', 'os_version', 'ip_subnet', 'primary_location',
+          'linked_account_count', 'risk_score', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.device_id)
+        && isValidShortId(data.branch_id)
+        && isBoundedString(data.device_fingerprint, 4, 120)
+        && data.device_type in ['Android Mobile', 'iOS Mobile', 'Web Browser', 'POS Terminal', 'ATM Terminal']
+        && isBoundedString(data.os_version, 1, 60)
+        && isBoundedString(data.ip_subnet, 4, 40)
+        && isBoundedString(data.primary_location, 1, 120)
+        && data.linked_account_count is number && data.linked_account_count >= 0
+        && data.risk_score is number && data.risk_score >= 0 && data.risk_score <= 100
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: FraudAlert
+    function isValidFraudAlert(data) {
+      return data.keys().hasAll([
+          'ownerId', 'alert_id', 'branch_id', 'alert_category', 'title',
+          'risk_score', 'severity', 'primary_account_id', 'related_account_ids',
+          'related_transaction_ids', 'detection_reason', 'status',
+          'detected_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'alert_id', 'branch_id', 'alert_category', 'title',
+          'risk_score', 'severity', 'primary_account_id', 'related_account_ids',
+          'related_transaction_ids', 'detection_reason', 'status',
+          'detected_at', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.alert_id)
+        && isValidShortId(data.branch_id)
+        && isBoundedString(data.alert_category, 1, 80)
+        && isBoundedString(data.title, 1, 200)
+        && data.risk_score is number && data.risk_score >= 0 && data.risk_score <= 100
+        && data.severity in ['Low', 'Medium', 'High', 'Critical']
+        && isValidShortId(data.primary_account_id)
+        && data.related_account_ids is list
+        && data.related_account_ids.size() <= 30
+        && (data.related_account_ids.size() == 0 || (data.related_account_ids[0] is string && data.related_account_ids[0].size() <= 64))
+        && data.related_transaction_ids is list
+        && data.related_transaction_ids.size() <= 30
+        && (data.related_transaction_ids.size() == 0 || (data.related_transaction_ids[0] is string && data.related_transaction_ids[0].size() <= 64))
+        && isBoundedString(data.detection_reason, 1, 1500)
+        && data.status in ['OPEN', 'UNDER_REVIEW', 'ESCALATED', 'RESOLVED', 'DISMISSED']
+        && isBoundedString(data.detected_at, 4, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: InvestigationCase
+    function isValidInvestigationCase(data) {
+      return data.keys().hasAll([
+          'ownerId', 'case_id', 'branch_id', 'title', 'status', 'priority',
+          'primary_account_id', 'linked_alert_ids', 'linked_account_ids',
+          'linked_transaction_ids', 'summary', 'assigned_investigator',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'case_id', 'branch_id', 'title', 'status', 'priority',
+          'primary_account_id', 'linked_alert_ids', 'linked_account_ids',
+          'linked_transaction_ids', 'summary', 'assigned_investigator',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.case_id)
+        && isValidShortId(data.branch_id)
+        && isBoundedString(data.title, 1, 200)
+        && data.status in ['Open', 'Under Review', 'Escalated', 'Resolved', 'Closed']
+        && data.priority in ['Low', 'Medium', 'High', 'Critical']
+        && isValidShortId(data.primary_account_id)
+        && data.linked_alert_ids is list
+        && data.linked_alert_ids.size() <= 30
+        && (data.linked_alert_ids.size() == 0 || (data.linked_alert_ids[0] is string && data.linked_alert_ids[0].size() <= 64))
+        && data.linked_account_ids is list
+        && data.linked_account_ids.size() <= 30
+        && (data.linked_account_ids.size() == 0 || (data.linked_account_ids[0] is string && data.linked_account_ids[0].size() <= 64))
+        && data.linked_transaction_ids is list
+        && data.linked_transaction_ids.size() <= 30
+        && (data.linked_transaction_ids.size() == 0 || (data.linked_transaction_ids[0] is string && data.linked_transaction_ids[0].size() <= 64))
+        && isBoundedString(data.summary, 1, 2000)
+        && isBoundedString(data.assigned_investigator, 1, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: InvestigationNote
+    function isValidInvestigationNote(data) {
+      return data.keys().hasAll(['ownerId', 'note_id', 'case_id', 'author', 'note_text', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'note_id', 'case_id', 'author', 'note_text', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.note_id)
+        && isValidShortId(data.case_id)
+        && isBoundedString(data.author, 1, 120)
+        && isBoundedString(data.note_text, 1, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: FraudSimulationRun
+    function isValidSimulationRun(data) {
+      return data.keys().hasAll([
+          'ownerId', 'run_id', 'branch_id', 'scenario_type',
+          'injected_transaction_count', 'detected_alert_count',
+          'max_risk_score', 'is_isolated_simulation', 'summary', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'run_id', 'branch_id', 'scenario_type',
+          'injected_transaction_count', 'detected_alert_count',
+          'max_risk_score', 'is_isolated_simulation', 'summary', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.run_id)
+        && isValidShortId(data.branch_id)
+        && data.scenario_type in ['mule_network', 'circular_transfer', 'transaction_structuring', 'suspicious_merchant', 'velocity_spike', 'account_takeover']
+        && data.injected_transaction_count is number && data.injected_transaction_count >= 1 && data.injected_transaction_count <= 500
+        && data.detected_alert_count is number && data.detected_alert_count >= 0 && data.detected_alert_count <= 200
+        && data.max_risk_score is number && data.max_risk_score >= 0 && data.max_risk_score <= 100
+        && data.is_isolated_simulation == true
+        && isBoundedString(data.summary, 1, 1000)
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: DatasetMetadata
+    function isValidDatasetMetadata(data) {
+      return data.keys().hasAll([
+          'ownerId', 'dataset_id', 'branch_id', 'branch_name', 'version',
+          'seed', 'account_count', 'transaction_count', 'merchant_count',
+          'device_count', 'beneficiary_count', 'alert_count',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'dataset_id', 'branch_id', 'branch_name', 'version',
+          'seed', 'account_count', 'transaction_count', 'merchant_count',
+          'device_count', 'beneficiary_count', 'alert_count',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.dataset_id)
+        && isValidShortId(data.branch_id)
+        && isBoundedString(data.branch_name, 1, 120)
+        && isBoundedString(data.version, 1, 40)
+        && data.seed is number
+        && data.account_count is number && data.account_count >= 0
+        && data.transaction_count is number && data.transaction_count >= 0
+        && data.merchant_count is number && data.merchant_count >= 0
+        && data.device_count is number && data.device_count >= 0
+        && data.beneficiary_count is number && data.beneficiary_count >= 0
+        && data.alert_count is number && data.alert_count >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: EvidenceDocument
+    function isValidDocument(data) {
+      return data.keys().hasAll([
+          'ownerId', 'businessId', 'fileName', 'category', 'subcategory',
+          'fileSize', 'mimeType', 'uploadStatus', 'ocrStatus',
+          'verificationStatus', 'extractedSummary', 'isDemo',
+          'processingPurpose', 'authorizedBySubmitter', 'containsThirdPartyPii',
+          'piiRedactionApplied', 'retentionPolicyDays', 'accessScope',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'businessId', 'fileName', 'category', 'subcategory',
+          'fileSize', 'mimeType', 'uploadStatus', 'ocrStatus',
+          'verificationStatus', 'extractedSummary', 'isDemo',
+          'processingPurpose', 'authorizedBySubmitter', 'containsThirdPartyPii',
+          'piiRedactionApplied', 'retentionPolicyDays', 'accessScope',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.businessId)
+        && isBoundedString(data.fileName, 1, 200)
+        && data.category in [
+          'financial_statements', 'banking_documents', 'gst_tax_documents',
+          'transaction_documents', 'registration_documents', 'credit_history_documents',
+          'financial_document', 'business_transaction', 'operational_document', 'supporting_evidence',
+          'identity', 'bank', 'financial_statement', 'loan', 'transaction_evidence'
+        ]
+        && isBoundedString(data.subcategory, 1, 100)
+        && data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 52428800
+        && isBoundedString(data.mimeType, 1, 100)
+        && data.uploadStatus in ['uploaded', 'processing', 'failed']
+        && data.ocrStatus in ['pending', 'completed', 'partial', 'failed', 'not_applicable']
+        && data.verificationStatus in ['Extracted', 'Complete', 'Missing Information', 'Unreadable', 'Inconsistent', 'Requires Manual Review', 'Insufficient Evidence']
+        && isBoundedString(data.extractedSummary, 0, 2000)
+        && data.isDemo is bool
+        && isBoundedString(data.processingPurpose, 5, 240)
+        && data.authorizedBySubmitter == true
+        && data.containsThirdPartyPii is bool
+        && data.piiRedactionApplied is bool
+        && data.retentionPolicyDays is number && data.retentionPolicyDays >= 30 && data.retentionPolicyDays <= 2555
+        && data.accessScope in ['workspace_authorized_only', 'restricted_owner_only']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ManualCorrection
+    function isValidCorrection(data) {
+      return data.keys().hasAll([
+          'ownerId', 'documentId', 'recordId', 'fieldName',
+          'originalValue', 'correctedValue', 'reason', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'documentId', 'recordId', 'fieldName',
+          'originalValue', 'correctedValue', 'reason', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.documentId)
+        && isValidShortId(data.recordId)
+        && isBoundedString(data.fieldName, 1, 80)
+        && isBoundedString(data.originalValue, 0, 500)
+        && isBoundedString(data.correctedValue, 1, 500)
+        && isBoundedString(data.reason, 1, 400)
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: FindingReview
+    function isValidFindingReview(data) {
+      return data.keys().hasAll(['ownerId', 'findingId', 'status', 'analystNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'findingId', 'status', 'analystNote', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.findingId)
+        && data.status in ['Critical', 'Warning', 'Information', 'Resolved', 'Requires Manual Review']
+        && isBoundedString(data.analystNote, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AuditEvent
+    function isValidAuditEvent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'sourceCategory', 'eventType',
+          'affectedRecord', 'actionResult', 'detail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sourceCategory', 'eventType',
+          'affectedRecord', 'actionResult', 'detail', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.sourceCategory in ['ai_generated', 'user_modification', 'hypothetical_simulation', 'system_ingestion', 'privacy_governance']
+        && isBoundedString(data.eventType, 1, 80)
+        && isBoundedString(data.affectedRecord, 1, 120)
+        && isBoundedString(data.actionResult, 1, 60)
+        && isBoundedString(data.detail, 1, 500)
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: MultiAgentRun
+    function isValidMultiAgentRun(data) {
+      return data.keys().hasAll([
+          'ownerId', 'businessId', 'query', 'finalSummary', 'status',
+          'riskLevel', 'validationGatePassed', 'verifiedCount', 'rejectedCount',
+          'recommendationCount', 'orchestratorIterations', 'totalDurationMs',
+          'citedDocumentIds', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'businessId', 'query', 'finalSummary', 'status',
+          'riskLevel', 'validationGatePassed', 'verifiedCount', 'rejectedCount',
+          'recommendationCount', 'orchestratorIterations', 'totalDurationMs',
+          'citedDocumentIds', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.businessId)
+        && isBoundedString(data.query, 1, 600)
+        && isBoundedString(data.finalSummary, 1, 4000)
+        && data.status in ['completed', 'completed_with_warnings', 'failed']
+        && data.riskLevel in ['low', 'moderate', 'elevated', 'high']
+        && data.validationGatePassed is bool
+        && data.verifiedCount is number && data.verifiedCount >= 0 && data.verifiedCount <= 100
+        && data.rejectedCount is number && data.rejectedCount >= 0 && data.rejectedCount <= 100
+        && data.recommendationCount is number && data.recommendationCount >= 0 && data.recommendationCount <= 50
+        && data.orchestratorIterations is number && data.orchestratorIterations >= 1 && data.orchestratorIterations <= 5
+        && data.totalDurationMs is number && data.totalDurationMs >= 0 && data.totalDurationMs <= 300000
+        && data.citedDocumentIds is list
+        && data.citedDocumentIds.size() <= 20
+        && (data.citedDocumentIds.size() == 0 || (data.citedDocumentIds[0] is string && data.citedDocumentIds[0].size() <= 64))
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: PrivacyPolicySetting
+    function isValidPrivacyPolicy(data) {
+      return data.keys().hasAll([
+          'ownerId', 'businessId', 'defaultRetentionDays',
+          'autoRedactPersonalIdentifiers', 'requireSubmitterAuthorization',
+          'restrictRawDocumentToPrivilegedRoles', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'businessId', 'defaultRetentionDays',
+          'autoRedactPersonalIdentifiers', 'requireSubmitterAuthorization',
+          'restrictRawDocumentToPrivilegedRoles', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidShortId(data.businessId)
+        && data.defaultRetentionDays is number && data.defaultRetentionDays >= 30 && data.defaultRetentionDays <= 2555
+        && data.autoRedactPersonalIdentifiers is bool
+        && data.requireSubmitterAuthorization is bool
+        && data.restrictRawDocumentToPrivilegedRoles is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // Users collection (Strict PII isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'businessName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Bank Branches collection
+    match /branches/{branchId} {
+      allow get: if isSignedIn() && isValidId(branchId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(branchId)
+        && isValidBranch(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(branchId)
+        && existing().ownerId == request.auth.uid
+        && isValidBranch(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().branch_id == existing().branch_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['total_accounts', 'total_transactions', 'total_merchants', 'total_devices', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(branchId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Bank Accounts collection
+    match /accounts/{accountId} {
+      allow get: if isSignedIn() && isValidId(accountId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(accountId)
+        && isValidAccount(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(accountId)
+        && existing().ownerId == request.auth.uid
+        && isValidAccount(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().account_id == existing().account_id
+        && incoming().branch_id == existing().branch_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['risk_score', 'risk_level', 'status']);
+      allow delete: if isVerifiedUser() && isValidId(accountId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Financial Transactions collection
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(transactionId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Merchants collection
+    match /merchants/{merchantId} {
+      allow get: if isSignedIn() && isValidId(merchantId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(merchantId)
+        && isValidMerchant(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(merchantId)
+        && existing().ownerId == request.auth.uid
+        && isValidMerchant(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().merchant_id == existing().merchant_id
+        && incoming().branch_id == existing().branch_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['risk_score', 'risk_level']);
+      allow delete: if isVerifiedUser() && isValidId(merchantId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Beneficiaries collection
+    match /beneficiaries/{beneficiaryId} {
+      allow get: if isSignedIn() && isValidId(beneficiaryId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(beneficiaryId)
+        && isValidBeneficiary(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(beneficiaryId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Devices collection
+    match /devices/{deviceId} {
+      allow get: if isSignedIn() && isValidId(deviceId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(deviceId)
+        && isValidDevice(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(deviceId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Fraud Alerts collection
+    match /fraud_alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(alertId)
+        && isValidFraudAlert(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(alertId)
+        && existing().ownerId == request.auth.uid
+        && isValidFraudAlert(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().alert_id == existing().alert_id
+        && incoming().branch_id == existing().branch_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Investigation Cases collection (Terminal state locked once Closed)
+    match /investigations/{investigationId} {
+      allow get: if isSignedIn() && isValidId(investigationId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(investigationId)
+        && isValidInvestigationCase(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(investigationId)
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'Closed'
+        && isValidInvestigationCase(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().case_id == existing().case_id
+        && incoming().branch_id == existing().branch_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'summary', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(investigationId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Investigation Notes collection (Append-only immutable notes)
+    match /investigation_notes/{noteId} {
+      allow get: if isSignedIn() && isValidId(noteId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(noteId)
+        && isValidInvestigationNote(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Fraud Simulation Lab Runs collection (Isolated synthetic scenario logs)
+    match /simulation_runs/{runId} {
+      allow get: if isSignedIn() && isValidId(runId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(runId)
+        && isValidSimulationRun(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(runId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Dataset Metadata collection
+    match /dataset_metadata/{datasetId} {
+      allow get: if isSignedIn() && isValidId(datasetId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(datasetId)
+        && isValidDatasetMetadata(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(datasetId)
+        && existing().ownerId == request.auth.uid
+        && isValidDatasetMetadata(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().dataset_id == existing().dataset_id
+        && incoming().branch_id == existing().branch_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'version', 'seed', 'account_count', 'transaction_count',
+          'merchant_count', 'device_count', 'beneficiary_count', 'alert_count', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(datasetId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Evaluation Ground Truth (Strictly denied to all client access to prevent label leakage)
+    match /evaluation_ground_truth/{truthId} {
+      allow read, write: if false;
+    }
+
+    // Documents collection
+    match /documents/{documentId} {
+      allow get: if isSignedIn() && isValidId(documentId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(documentId)
+        && isValidDocument(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(documentId)
+        && existing().ownerId == request.auth.uid
+        && isValidDocument(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().businessId == existing().businessId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['ocrStatus', 'verificationStatus', 'extractedSummary', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'subcategory', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(documentId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Manual OCR Corrections (Append-only immutable audit)
+    match /manualCorrections/{correctionId} {
+      allow get: if isSignedIn() && isValidId(correctionId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(correctionId)
+        && isValidCorrection(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Finding Reviews (Terminal state locked once Resolved)
+    match /findingReviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(reviewId)
+        && isValidFindingReview(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(reviewId)
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'Resolved'
+        && isValidFindingReview(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().findingId == existing().findingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'analystNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Chronological Audit Trail (Append-only immutable log)
+    match /auditEvents/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidAuditEvent(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Orchestrated Multi-Agent Investigation Runs (Immutable execution records)
+    match /multiAgentRuns/{runId} {
+      allow get: if isSignedIn() && isValidId(runId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(runId)
+        && isValidMultiAgentRun(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(runId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Privacy & Retention Policies (Owner-isolated workspace configuration)
+    match /privacyPolicies/{policyId} {
+      allow get: if isSignedIn() && isValidId(policyId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(policyId)
+        && isValidPrivacyPolicy(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(policyId)
+        && existing().ownerId == request.auth.uid
+        && isValidPrivacyPolicy(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().businessId == existing().businessId
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

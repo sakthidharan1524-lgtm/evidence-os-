@@ -1,0 +1,2023 @@
+# MASTER BUILD PROMPT — EVIDENCEOS
+## AI-Powered Financial Evidence Intelligence, Investigation & Loan Assessment Platform
+
+**Build type:** Complete full-stack web application  
+**Development environment:** Google AI Studio — Build Mode  
+**Project status:** Fresh development from scratch  
+**Priority:** UI/UX first, backend architecture second, real integrations third.
+
+---
+
+# 0. ROLE AND EXECUTION INSTRUCTIONS
+
+Act as a principal software architect, senior UI/UX designer, full-stack engineer, AI engineer, financial intelligence systems engineer and product designer.
+
+Your task is to build EvidenceOS from scratch as a complete, modular, full-stack web application.
+
+Do not create another generic AI dashboard, accounting application, chatbot or document management system.
+
+EvidenceOS is a financial intelligence and evidence investigation platform.
+
+The most important requirement is the user experience.
+
+The interface must be light-themed, professional, clean, sophisticated, information-dense and graph-centric.
+
+The financial network graph must dominate the main application workspace.
+
+The findings, credit assessment and financial simulation must occupy a compact right-side column.
+
+Build the application with a clear separation between:
+
+1. React frontend.
+2. Node.js application server.
+3. External Python FastAPI backend.
+4. AI services.
+5. Graph processing.
+6. Database and document storage.
+
+Do not attempt to execute Python libraries inside the Node.js runtime.
+
+Do not pretend that an external API is connected if credentials or deployment are missing.
+
+Create functional UI components, typed API contracts, a working demo mode and a modular backend skeleton.
+
+Do not stop after producing a landing page or static mockup.
+
+---
+
+# 1. PRODUCT IDENTITY
+
+## Product name
+
+EvidenceOS
+
+## Tagline
+
+"Every financial claim has evidence. Every discrepancy has an explanation."
+
+## Product description
+
+EvidenceOS is an AI-powered financial evidence intelligence and investigation platform designed primarily for Micro, Small and Medium Enterprises (MSMEs).
+
+Small businesses maintain their financial records across scattered sources such as handwritten ledgers, invoices, receipts, bank statements, financial statements and WhatsApp conversations.
+
+These records often contain incomplete information, inconsistent amounts, missing transactions and disconnected financial relationships.
+
+EvidenceOS consolidates these records into one intelligent platform.
+
+It extracts financial information, connects related entities, verifies financial claims against available evidence, detects inconsistencies, investigates suspicious transaction relationships and simulates potential business risks.
+
+It also provides an internal financial readiness assessment and indicative loan-capacity estimation based on verified financial evidence.
+
+**Core principle: Do not just display financial data. Investigate the evidence behind it.**
+
+---
+
+# 2. THE MOST IMPORTANT REQUIREMENT — UI/UX DESIGN
+
+## 2.1 Complete design direction
+
+Discard the previously generated dark dashboard design.
+
+Build a LIGHT-THEMED FINANCIAL INTELLIGENCE WORKSPACE.
+
+The product must have a professional visual identity based on white, black and forest green.
+
+### Colour palette
+
+| Element | Colour |
+|---|---|
+| Main background | #F7FAF8 |
+| Primary surface | #FFFFFF |
+| Secondary surface | #F0F5F1 |
+| Primary green | #176B45 |
+| Dark forest green | #104B32 |
+| Light green | #DDEFE3 |
+| Primary text | #17231E |
+| Secondary text | #64746B |
+| Border | #DCE7DF |
+| Error | #DC4545 |
+| Warning | #D99124 |
+| Success | #248451 |
+
+Use CSS variables for all theme colours.
+
+Do not use:
+- Dark dashboard backgrounds.
+- Neon colours.
+- Purple gradients.
+- Excessive shadows.
+- Glassmorphism everywhere.
+- Large decorative illustrations.
+- Oversized KPI cards.
+- Unnecessary empty space.
+
+## 2.2 Typography
+
+Use Inter or Geist.
+
+Headings must be clear and compact.
+
+The information hierarchy must make financial records easy to inspect.
+
+## 2.3 Overall design character
+
+The interface should feel like:
+
+- Enterprise financial investigation software.
+- A professional credit assessment workstation.
+- A sophisticated graph intelligence tool.
+- A modern financial analytics platform.
+
+It should not resemble a basic expense tracker.
+
+Use restrained animation, smooth transitions, precise alignment and consistent spacing.
+
+---
+
+# 3. MAIN WORKSPACE — THE MOST IMPORTANT SCREEN
+
+This is the primary screen users should see after entering EvidenceOS.
+
+**The graph must be the central focus.**
+
+Build a two-column layout.
+
+Desktop layout:
+
+- Left section: approximately 68% of the content width.
+- Right section: approximately 32% of the content width.
+
+The global sidebar is outside these proportions.
+
+The right section contains exactly three major vertically stacked intelligence panels.
+
+<pre>
+┌────────────────────────────────────────────────────────────┐
+│ EVIDENCEOS                 Search       Upload Evidence     │
+├──────────────┬──────────────────────────────┬───────────────┤
+│              │                              │               │
+│  SIDEBAR     │      FINANCIAL NETWORK       │  FINDINGS     │
+│              │                              │  & ERRORS     │
+│  Overview    │                              │               │
+│  Evidence    │       INTERACTIVE GRAPH      ├───────────────┤
+│  Upload      │                              │               │
+│  Verification│   Customers                  │  CREDIT       │
+│  Graph       │   Businesses                 │  ASSESSMENT   │
+│  Investigation  Invoices                    │               │
+│  Simulation  │   Transactions               │  LOAN AMOUNT  │
+│  Reports     │                              │               │
+│              │                              ├───────────────┤
+│              │                              │  AI FINANCIAL │
+│              │                              │  SIMULATION   │
+│              │                              │               │
+└──────────────┴──────────────────────────────┴───────────────┘
+</pre>
+
+This is the design hierarchy. Do not replace it with a conventional dashboard.
+
+## 3.1 LEFT SECTION — FINANCIAL EVIDENCE NETWORK
+
+Allocate approximately 68% of the available workspace width to the graph.
+
+The graph should occupy almost the full available height.
+
+Create a dedicated graph canvas using Cytoscape.js.
+
+Above the graph, include only a compact toolbar containing:
+
+- Graph title.
+- Graph mode selector.
+- Search entity.
+- Date filter.
+- Filter control.
+- Zoom in.
+- Zoom out.
+- Fit graph.
+- Reset layout.
+
+Graph mode selector:
+
+1. Evidence Relationships.
+2. Financial Transactions.
+
+The graph should not be surrounded by multiple unnecessary cards.
+
+### Graph node types
+
+Display nodes representing:
+
+- Business.
+- Customer.
+- Supplier.
+- Invoice.
+- Bank transaction.
+- Bank statement.
+- WhatsApp message.
+- Financial document.
+
+Use distinct node styles and icons.
+
+### Node interactions
+
+When users click a node:
+
+- Highlight the selected node.
+- Highlight its connected relationships.
+- Show its label and identifier.
+- Display connected entities.
+- Make relevant source documents accessible.
+- Show its financial amount when applicable.
+- Indicate its verification status.
+
+Open a compact detail drawer or overlay within the graph region without destroying the main three-panel layout.
+
+### Relationship types
+
+Support:
+
+- ISSUED_TO.
+- BELONGS_TO.
+- MENTIONS.
+- SUPPORTS.
+- MATCHES.
+- CONTRADICTS.
+- CLAIMS_PAYMENT.
+- PAYS.
+- RECEIVES.
+- TRANSFERS_TO.
+
+### Graph controls
+
+Implement:
+
+- Zoom.
+- Pan.
+- Search.
+- Node selection.
+- Edge selection.
+- Expand relationships.
+- Collapse branches.
+- Highlight paths.
+- Filter by entity.
+- Filter by relationship.
+- Filter by date.
+- Filter by status.
+- Fit to screen.
+
+Use readable graph layouts.
+
+Avoid overlapping labels and unnecessarily complicated edge routing.
+
+Include a small legend.
+
+---
+
+# 4. RIGHT SECTION — THREE INTELLIGENCE PANELS
+
+This is the most important secondary UI area.
+
+The three panels must be vertically stacked and independently readable.
+
+The right section should scroll independently if the contents exceed its available height.
+
+## PANEL 1 — FINDINGS & ERRORS
+
+Position: Top-right.
+
+Purpose:
+
+Show the user everything potentially wrong, inconsistent, missing or unresolved in the available financial evidence.
+
+Title:
+
+**Findings & Evidence Alerts**
+
+Display findings such as:
+
+- Invoice amount mismatch.
+- Missing information.
+- Duplicate financial records.
+- Unreadable document.
+- Inconsistent transaction dates.
+- Payment claim without supporting evidence.
+- Unmatched bank transaction.
+- Potential circular transaction pattern.
+- Incomplete financial statements.
+
+Each finding must contain:
+
+1. Finding title.
+2. Severity.
+3. Affected entity.
+4. Affected amount when known.
+5. Reason for detection.
+6. Source document.
+7. Investigation status.
+8. View Evidence action.
+
+Example:
+
+**Amount discrepancy detected**
+
+Invoice: ₹25,000
+
+Bank transaction: ₹20,000
+
+Difference: ₹5,000
+
+Reason:
+
+The invoice claims a payment of ₹25,000, whereas the corresponding bank transaction currently shows ₹20,000.
+
+Status: Requires investigation.
+
+When the user selects the finding, highlight the associated nodes and edges in the graph.
+
+Allow the user to open the original document.
+
+### Status types
+
+- Critical.
+- Warning.
+- Information.
+- Resolved.
+- Requires Manual Review.
+
+Do not automatically label every discrepancy as fraud.
+
+Display the reason, not just a red warning label.
+
+## PANEL 2 — CREDIT ASSESSMENT & LOAN ESTIMATION
+
+Position: Middle-right.
+
+Title:
+
+**Financial Credit Assessment**
+
+This panel is one of the key product features.
+
+Display a circular or semicircular score visualization.
+
+### EvidenceOS Financial Readiness Score
+
+Use a score from 0 to 100.
+
+Example:
+
+76 / 100
+
+Label it clearly as:
+
+"EvidenceOS Indicative Financial Readiness Score"
+
+Do not call this an official CIBIL score, bureau score or bank-approved credit score.
+
+### Score breakdown
+
+Include:
+
+- Revenue consistency.
+- Cash-flow stability.
+- Repayment capacity.
+- Existing financial obligations.
+- Receivable collection reliability.
+- Financial evidence completeness and reliability.
+
+Show the contribution of each factor.
+
+Provide an expandable explanation for the score.
+
+The score must be computed using transparent, deterministic rules rather than asking Gemini to invent a number.
+
+Use a configurable scoring model.
+
+Record the scoring-model version and the financial data used.
+
+If financial evidence is insufficient, display:
+
+"Insufficient verified financial data to calculate a reliable assessment."
+
+### Indicative loan amount
+
+Below the score, display a prominent loan-estimation field.
+
+Example:
+
+**Indicative Loan Capacity**
+
+₹5,00,000
+
+This is an illustrative interface value only.
+
+The actual calculation must consider:
+
+- Verified average monthly revenue.
+- Operating expenses.
+- Available monthly free cash flow.
+- Existing loan obligations.
+- Outstanding receivables.
+- Debt-service capacity.
+- Configured loan interest assumptions.
+- Configured repayment period.
+
+Use a transparent debt-service affordability calculation.
+
+Calculate the maximum affordable monthly repayment from verified free cash flow, using a configurable affordability ratio.
+
+Where a loan interest rate and term are configured, estimate a principal amount from the affordable monthly payment.
+
+If the required financial inputs or loan assumptions are unavailable, show "Not enough information to estimate loan capacity" instead of inventing an amount.
+
+### Loan assessment details
+
+Include:
+
+- Indicative loan amount.
+- Estimated monthly repayment.
+- Available monthly repayment capacity.
+- Existing financial obligations.
+- Main positive factors.
+- Main risk factors.
+- Data completeness.
+
+Add a small "View Calculation" option.
+
+Include this disclaimer:
+
+"EvidenceOS provides an indicative financial readiness and affordability assessment. It does not provide an official credit bureau score, credit sanction or guaranteed lending decision."
+
+Do not present the assessment as a real bank decision.
+
+## PANEL 3 — AI FINANCIAL SIMULATION
+
+Position: Bottom-right.
+
+Title:
+
+**AI Financial Stress Test**
+
+Purpose:
+
+Allow users to understand how potential financial shocks could affect their business.
+
+The default scenario must be:
+
+**20% Revenue Loss**
+
+Display a percentage slider.
+
+Default: 20%.
+
+Minimum: 0%.
+
+Maximum: 60%.
+
+Increment: 5%.
+
+### Inputs
+
+Use verified financial baseline data whenever available.
+
+Inputs:
+
+- Monthly revenue.
+- Fixed operating expenses.
+- Variable operating expenses.
+- Outstanding receivables.
+- Existing obligations.
+
+If values are unavailable, use labelled synthetic demo data.
+
+### Simulation results
+
+Display:
+
+- Baseline revenue.
+- Simulated revenue.
+- Revenue reduction.
+- Baseline operating surplus.
+- Simulated operating surplus.
+- Potential cash-flow impact.
+- Changes in indicative loan capacity.
+
+Assumption:
+
+Fixed expenses remain constant. Variable costs scale with revenue unless another assumption is explicitly selected.
+
+### Additional scenarios
+
+Provide scenario selectors:
+
+1. Revenue reduction.
+2. Delayed customer collections.
+3. Increased operating expenses.
+
+The user should be able to configure these scenarios.
+
+Include a prominent button:
+
+**Run Simulation**
+
+Show a clear "HYPOTHETICAL SCENARIO" indicator.
+
+Show baseline versus simulated results using clean charts and compact metric comparisons.
+
+### Graph integration
+
+Provide an optional action:
+
+"View Impact on Graph"
+
+When selected, highlight relevant entities and relationships.
+
+Simulation results must never overwrite actual financial evidence.
+
+Store all simulation runs separately.
+
+---
+
+# 5. LEFT SIDEBAR AND GLOBAL NAVIGATION
+
+Build a professional light-themed sidebar.
+
+Width: approximately 220–240px.
+
+Use a white background or subtle off-white surface.
+
+Display the EvidenceOS logo at the top.
+
+Navigation:
+
+01. Overview
+02. Evidence Network
+03. Document Upload
+04. Document Verification
+05. Transaction Investigation
+06. AI Investigator
+07. Simulation Lab
+08. Credit Assessment
+09. Reports
+10. Audit Trail
+
+Bottom navigation:
+
+- Integrations.
+- Settings.
+- Help.
+- User Profile.
+
+Use green highlighting for the currently selected page.
+
+The sidebar must support collapse and expand.
+
+Do not overdecorate it.
+
+---
+
+# 6. GLOBAL TOP HEADER
+
+Create a compact global top header.
+
+Include:
+
+- Current page title.
+- Breadcrumb.
+- Global search.
+- Business/workspace selector.
+- Notifications.
+- Upload Evidence button.
+- User profile.
+
+Use the same header across all screens.
+
+The Upload Evidence action must navigate to the document upload screen.
+
+---
+
+# 7. DOCUMENT UPLOAD SCREEN
+
+Create a dedicated document ingestion page.
+
+The upload screen should follow a clean, structured, light-themed design.
+
+Page title:
+
+**Document Upload**
+
+Subtitle:
+
+"Bring all your business financial evidence into one secure workspace."
+
+### Supported document categories
+
+SECTION A — BUSINESS IDENTITY DOCUMENTS
+
+- PAN.
+- GST registration.
+- Udyam registration.
+
+SECTION B — BANK DOCUMENTS
+
+- Bank statements.
+- Account transaction history.
+- Payment records.
+
+SECTION C — FINANCIAL STATEMENTS
+
+- Profit and loss statements.
+- Balance sheets.
+- Cash-flow statements.
+- Financial reports.
+
+SECTION D — LOAN DETAILS
+
+- Existing loan details.
+- Outstanding balances.
+- Repayment schedules.
+- EMI information.
+
+SECTION E — BUSINESS TRANSACTION EVIDENCE
+
+- Handwritten ledgers.
+- Printed invoices.
+- Receipts.
+- Purchase bills.
+- Sales records.
+
+SECTION F — COMMUNICATION EVIDENCE
+
+- WhatsApp text messages.
+- WhatsApp images.
+- WhatsApp PDF attachments.
+
+### Upload interface
+
+Create:
+- Drag-and-drop area.
+- Browse files action.
+- Document category selector.
+- Document preview.
+- Selected filename.
+- File size.
+- File format.
+- Upload progress.
+- Processing status.
+- Remove selected file.
+- Upload action.
+
+Use progress indicators only when based on actual upload progress.
+
+Provide clear file validation errors.
+
+### Upload queue
+
+Display uploaded documents in a table.
+
+Columns:
+
+- File name.
+- Category.
+- Upload date.
+- File size.
+- Upload status.
+- OCR status.
+- Verification status.
+- Actions.
+
+Include search and filters.
+
+### Security note
+
+PAN, bank documents and financial statements contain sensitive data.
+
+Store them in private storage, restrict access and avoid exposing document contents in logs.
+
+Do not use real customer financial documents in development testing without appropriate authorization and data protections.
+
+---
+
+# 8. DOCUMENT VERIFICATION SCREEN
+
+Page title:
+
+**Document Verification**
+
+Subtitle:
+
+"Extract, inspect and validate the financial information contained in your documents."
+
+Implement the following features:
+
+1. OCR text extraction.
+2. Document classification.
+3. Completeness checking.
+4. Missing information identification.
+5. Unreadable document detection.
+6. Duplicate detection.
+7. Internal consistency checking.
+8. Verification status.
+
+### Document verification workflow
+
+Upload document.
+
+↓
+
+Identify document type.
+
+↓
+
+Extract visible text.
+
+↓
+
+Normalize financial information.
+
+↓
+
+Check completeness.
+
+↓
+
+Check internal consistency.
+
+↓
+
+Compare against available financial evidence.
+
+↓
+
+Generate verification findings.
+
+### Document completeness checking
+
+Support document-specific field requirements.
+
+PAN:
+- Name.
+- PAN identifier.
+- Document type.
+- Readability.
+
+GST:
+- GSTIN.
+- Registered business name.
+- Registration details.
+- Readability.
+
+Udyam:
+- Enterprise details.
+- Registration identifier.
+- Business information.
+
+Bank statement:
+- Account holder name.
+- Statement period.
+- Transaction dates.
+- Debit.
+- Credit.
+- Opening and closing balances.
+
+Financial statements:
+- Reporting period.
+- Revenue.
+- Expenses.
+- Assets.
+- Liabilities.
+- Relevant financial totals.
+
+Loan details:
+- Lender.
+- Original loan amount.
+- Outstanding amount.
+- Interest rate, if provided.
+- Repayment terms.
+- EMI.
+
+Do not treat a field as missing if it is not required for that document type.
+
+### Verification statuses
+
+- Extracted.
+- Complete.
+- Missing Information.
+- Unreadable.
+- Inconsistent.
+- Requires Manual Review.
+- Insufficient Evidence.
+
+### Detailed inspection view
+
+Create a two-panel layout.
+
+LEFT:
+Original document preview.
+
+RIGHT:
+Extracted values and verification results.
+
+When a value is selected, show the source text and page reference.
+
+Allow manual corrections while retaining the original extraction.
+
+---
+
+# 9. OCR AND MULTIMODAL EXTRACTION ENGINE
+
+Use Gemini API for document understanding.
+
+Default configurable model:
+
+`gemini-3.5-flash-lite`
+
+The model must be configurable through a server-side environment variable.
+
+Verify that the configured model is available to the selected Gemini API provider before making requests.
+
+Use the official Google GenAI SDK.
+
+### OCR input
+
+Support:
+
+- Handwritten ledger photographs.
+- Printed invoices.
+- Receipts.
+- Scanned images.
+- Bank statement PDFs.
+- Financial statement PDFs.
+- PAN documents.
+- GST documents.
+- Udyam documents.
+- Loan documents.
+
+Supported image formats:
+
+- JPG.
+- JPEG.
+- PNG.
+- WEBP.
+
+### Extraction requirements
+
+Extract:
+
+- Complete readable text.
+- Document classification.
+- Language.
+- Names.
+- Business names.
+- Dates.
+- Financial amounts.
+- Currency.
+- Invoice numbers.
+- Reference numbers.
+- Debit entries.
+- Credit entries.
+- Opening balances.
+- Closing balances.
+- Financial line items.
+- Page references.
+
+Support English, Tamil and Hindi where model recognition permits.
+
+Preserve original scripts.
+
+Do not translate original extracted text.
+
+### JSON extraction requirements
+
+Use structured JSON output and validate it against a typed schema.
+
+Each extracted record should contain:
+
+- Record ID.
+- Document ID.
+- Page number.
+- Original text.
+- Normalized value.
+- Field type.
+- Extraction status.
+- Readability.
+- Manual review flag.
+
+For example:
+
+{
+  "recordId": "REC001",
+  "documentId": "DOC001",
+  "pageNumber": 1,
+  "recordType": "payment_received",
+  "counterparty": "Kumar",
+  "dateOriginal": "18/11/2026",
+  "dateISO": "2026-11-18",
+  "amountOriginal": "₹5,000",
+  "amountNormalized": "5000.00",
+  "currency": "INR",
+  "direction": "credit",
+  "evidenceText": "Received 5000 from Kumar",
+  "readability": "clear",
+  "needsManualReview": false
+}
+
+### Accuracy rules
+
+Never invent a value.
+
+Never guess illegible handwritten amounts.
+
+If unclear, use null and flag for manual review.
+
+Preserve original amounts.
+
+Distinguish debit and credit.
+
+Do not confuse billed amounts with collected payments.
+
+Do not automatically assume that an invoice was paid.
+
+OCR is text extraction, not proof of document authenticity.
+
+### PDF handling
+
+Use Gemini PDF/document processing.
+
+For multipage documents:
+- Process pages in controlled batches.
+- Retain page numbers.
+- Avoid duplicate page extraction.
+- Handle unsupported or corrupted pages.
+- Return partial extraction status when appropriate.
+
+Use PDF rendering fallback when the native processing path cannot adequately process a scanned PDF.
+
+### Local OCR option
+
+Create an optional OCR adapter for PaddleOCR.
+
+Keep it disabled by default.
+
+Provide a configuration setting to enable it later if local recognition benchmarks justify the additional dependency.
+
+Do not download large models into the GitHub source repository.
+
+---
+
+# 10. EVIDENCE KNOWLEDGE GRAPH
+
+Backend: NetworkX.
+
+Frontend: Cytoscape.js.
+
+This graph connects documents, businesses, customers and financial evidence.
+
+Use:
+
+`networkx.MultiDiGraph`
+
+### Node types
+
+- Business.
+- Customer.
+- Supplier.
+- Invoice.
+- Document.
+- Bank transaction.
+- WhatsApp message.
+- Financial record.
+
+### Relationship types
+
+- ISSUED_TO.
+- BELONGS_TO.
+- MENTIONS.
+- SUPPORTS.
+- MATCHES.
+- CONTRADICTS.
+- CLAIMS_PAYMENT.
+- SOURCE_OF.
+
+Every relationship must contain provenance.
+
+Example:
+
+A particular invoice supports a particular financial claim because a specific source record contains that information.
+
+Store:
+- Source document ID.
+- Source page.
+- Extracted record ID.
+- Matching method.
+- Match rationale.
+- Verification status.
+
+### Entity resolution
+
+Use RapidFuzz for candidate matching.
+
+Do not merge entities based on similar names alone.
+
+Consider:
+- Name.
+- Business identifier.
+- Transaction references.
+- Address when legitimately available.
+- Related financial context.
+
+Require additional verification for uncertain matches.
+
+### Graph functionality
+
+- Create nodes.
+- Create edges.
+- Detect isolated records.
+- Trace relationships.
+- Search entities.
+- Inspect connected evidence.
+- Filter graph.
+- Export graph JSON.
+
+---
+
+# 11. FINANCIAL TRANSACTION GRAPH
+
+Use a separate NetworkX directed multigraph.
+
+Nodes represent financial entities.
+
+Edges represent financial transfers.
+
+Direction:
+
+Payer → Receiver.
+
+Each transaction edge contains:
+
+- Transaction ID.
+- Amount.
+- Currency.
+- Date.
+- Description.
+- Payer ID.
+- Receiver ID.
+- Source document ID.
+- Verification status.
+
+### Pattern detection
+
+Implement:
+
+1. Circular transaction paths.
+2. Repeated transaction relationships.
+3. Unusual entity connectivity.
+4. Multi-hop transaction paths.
+5. Unexpected transaction sequences.
+6. Amount discrepancies.
+7. Supporting-evidence gaps.
+
+Use NetworkX cycle algorithms with practical length and graph-size limits.
+
+Circular transactions are investigation signals, not proof of fraud.
+
+Every detected path should be explainable using the original transaction references.
+
+Do not create artificial cycles in real financial records.
+
+Use synthetic transactions only for demo demonstrations.
+
+---
+
+# 12. FINANCIAL VERIFICATION ENGINE
+
+Create a deterministic Python verification service.
+
+Use:
+
+- Python Decimal.
+- datetime.
+- hashlib.
+- RapidFuzz.
+- NetworkX.
+
+### Validation rules
+
+- Invoice arithmetic.
+- Duplicate file fingerprints.
+- Duplicate transaction references.
+- Amount mismatches.
+- Date inconsistencies.
+- Invoice versus bank matching.
+- WhatsApp claim versus financial evidence.
+- Missing source evidence.
+- Contradictory transaction descriptions.
+- Incomplete document information.
+
+### Finding object
+
+Every finding must contain:
+
+- Finding ID.
+- Finding type.
+- Severity.
+- Description.
+- Explanation.
+- Affected records.
+- Source document IDs.
+- Detection rule.
+- Evidence status.
+- Review status.
+
+Statuses:
+
+- CORROBORATED.
+- CONTRADICTED.
+- INSUFFICIENT_EVIDENCE.
+- REQUIRES_MANUAL_REVIEW.
+- POSSIBLE_ANOMALY.
+
+Do not label a document genuine or fake based solely on OCR results or arithmetic checks.
+
+Do not claim that a missing bank transaction establishes fraud.
+
+Allow legitimate cash payments and incomplete record situations.
+
+---
+
+# 13. CREDIT READINESS AND INDICATIVE LOAN ENGINE
+
+This module supports the credit assessment panel.
+
+Create a transparent Python scoring and loan affordability engine.
+
+### Financial assessment factors
+
+1. Revenue stability.
+2. Operating cash-flow consistency.
+3. Repayment capacity.
+4. Existing loan obligations.
+5. Receivable collection performance.
+6. Quality and completeness of financial evidence.
+
+Use configurable scoring weights.
+
+Use deterministic calculations rather than letting Gemini generate arbitrary scores.
+
+### Readiness score
+
+Return:
+
+- Overall score, 0–100.
+- Individual factor scores.
+- Data completeness.
+- Scoring model version.
+- Supporting source records.
+- Main risk indicators.
+
+### Indicative loan capacity
+
+Calculate based on:
+
+- Average verified monthly free cash flow.
+- Existing obligations.
+- Configurable affordability ratio.
+- Configured interest rate.
+- Configured repayment term.
+
+Use the amortization calculation to estimate principal supportable by an affordable monthly repayment.
+
+Display the underlying assumptions.
+
+If essential inputs are unavailable, display insufficient data instead of inventing a loan amount.
+
+### User interface
+
+Show:
+
+- EvidenceOS Financial Readiness Score.
+- Recommended indicative loan range.
+- Estimated repayment capacity.
+- Estimated monthly EMI.
+- Existing obligations.
+- Score explanation.
+- Loan calculation breakdown.
+
+Include a clear disclaimer that this is an internal indicative estimate, not an official bureau score or credit sanction.
+
+---
+
+# 14. AI INVESTIGATOR AGENT
+
+Build one primary AI Investigator Agent using Gemini function calling.
+
+Do not create unnecessary multiple agents.
+
+### Responsibilities
+
+- Investigate financial discrepancies.
+- Search relevant documents.
+- Retrieve transactions.
+- Explore relationships.
+- Call graph algorithms.
+- Retrieve verification findings.
+- Explain evidence gaps.
+- Summarize financial risks.
+
+### Tools available to the agent
+
+- search_documents.
+- get_document_details.
+- get_extracted_records.
+- search_business_entities.
+- find_matching_transactions.
+- detect_transaction_cycles.
+- get_verification_findings.
+- get_evidence_relationships.
+- run_financial_simulation.
+- get_loan_assessment.
+
+### Example questions
+
+- Why is this invoice flagged?
+- Which bank entry corresponds to this invoice?
+- Why is Kumar's payment unverified?
+- Show the circular transaction path.
+- Which financial records contradict each other?
+- What is the evidence behind the loan estimate?
+- What happens to loan capacity after a 20% revenue loss?
+
+### Agent restrictions
+
+- Must retrieve evidence before giving a conclusion.
+- Must reference document and record IDs.
+- Must identify missing information.
+- Must distinguish assumptions from verified facts.
+- Must never invent financial records.
+- Must not make autonomous lending decisions.
+- Must not declare fraud without authoritative evidence.
+
+Present findings in structured investigation cards rather than ordinary chat bubbles alone.
+
+---
+
+# 15. AI FINANCIAL SIMULATION ENGINE
+
+Create a dedicated simulation service.
+
+Implement three scenarios:
+
+### A. Revenue shock
+
+Default: 20% revenue reduction.
+
+### B. Collection shock
+
+Simulate delayed or lost customer collections.
+
+### C. Expense shock
+
+Simulate operating expense increases.
+
+### Simulation output
+
+- Baseline revenue.
+- Simulated revenue.
+- Baseline expenses.
+- Simulated expenses.
+- Baseline operating surplus.
+- Simulated operating surplus.
+- Change in cash-flow position.
+- Change in indicative loan capacity.
+
+Use configurable assumptions.
+
+Do not mix simulations into actual transactions.
+
+Store every simulation with:
+
+- Simulation ID.
+- Scenario type.
+- Input assumptions.
+- Baseline values.
+- Output values.
+- Creation timestamp.
+- `simulated: true`.
+
+Provide comparison charts and graph overlays.
+
+---
+
+# 16. AI INVESTIGATION AND REPORTS
+
+Build an investigation report workspace.
+
+Every report should include:
+
+1. Investigation ID.
+2. Business entity.
+3. Documents examined.
+4. Extracted information.
+5. Financial findings.
+6. Graph-based observations.
+7. Contradictions.
+8. Missing evidence.
+9. Credit assessment information.
+10. Simulation results where applicable.
+11. Supporting document references.
+12. Investigation notes.
+
+Allow:
+- Viewing reports.
+- Searching reports.
+- Filtering by business.
+- Exporting JSON.
+- Exporting CSV.
+- Printing a formatted report.
+
+Do not claim a report is certified or legally verified.
+
+---
+
+# 17. AUDIT TRAIL
+
+Create a chronological audit history.
+
+Track:
+
+- Document uploads.
+- OCR executions.
+- Extraction completion.
+- Manual corrections.
+- Verification results.
+- Graph generation.
+- Investigation actions.
+- Simulation execution.
+- Loan assessment calculations.
+- Report exports.
+
+Each event includes:
+- Event ID.
+- User ID.
+- Timestamp.
+- Event type.
+- Affected record.
+- Action result.
+
+Separate AI-generated information, user modifications and hypothetical simulation events.
+
+---
+
+# 18. WHATSAPP INTEGRATION
+
+Keep WhatsApp integration as a modular optional service.
+
+Use the official WhatsApp Business Platform Cloud API.
+
+Implement the architecture for:
+
+- Webhook verification.
+- Incoming text messages.
+- Incoming image attachments.
+- Incoming PDF attachments.
+- Media download.
+- Message ID tracking.
+- Sender identifier.
+- Timestamp.
+- Message classification.
+
+Normal WhatsApp text must be extracted directly from the webhook.
+
+Do not apply OCR to plain-text messages.
+
+Route image and PDF attachments through the OCR system.
+
+Keep WhatsApp integration disabled until credentials are configured.
+
+Do not show a connected state without successful verification.
+
+---
+
+# 19. BACKEND ARCHITECTURE
+
+Use the following architecture:
+
+REACT FRONTEND
+
+↓
+
+NODE.JS APPLICATION SERVER / BFF
+
+↓
+
+PYTHON FASTAPI SERVICE
+
+↓
+
+GEMINI + PYTHON PROCESSING ENGINES
+
+↓
+
+POSTGRESQL + PRIVATE DOCUMENT STORAGE
+
+The Node.js server handles application-level API requests and securely proxies them to the Python service.
+
+The Python service handles:
+
+- OCR.
+- Document extraction.
+- Financial verification.
+- Entity resolution.
+- NetworkX graph construction.
+- Cycle detection.
+- Credit readiness assessment.
+- Loan affordability calculations.
+- Financial simulation.
+- Investigator tools.
+
+### Technology list
+
+| Layer | Technology |
+|---|---|
+| Frontend | React + TypeScript |
+| Application server | Node.js |
+| Backend | Python + FastAPI |
+| AI model | Gemini Flash-Lite |
+| AI SDK | Official Google GenAI SDK |
+| OCR fallback | PaddleOCR |
+| Graph engine | NetworkX |
+| Graph UI | Cytoscape.js |
+| Entity matching | RapidFuzz |
+| Database | PostgreSQL |
+| PDF processing | PyMuPDF |
+| Charts | Recharts |
+| Deployment | Google Cloud Run |
+| Source control | GitHub |
+
+Use only the necessary dependencies.
+
+Do not introduce a heavy multi-agent framework without a concrete need.
+
+---
+
+# 20. PROJECT STRUCTURE
+
+Create a maintainable monorepo.
+
+Adapt this structure to the actual Google AI Studio project conventions.
+
+evidenceos/
+│
+├── client/
+│   ├── components/
+│   │   ├── layout/
+│   │   ├── graph/
+│   │   ├── findings/
+│   │   ├── credit/
+│   │   ├── simulation/
+│   │   ├── documents/
+│   │   └── common/
+│   │
+│   ├── pages/
+│   │   ├── Overview.tsx
+│   │   ├── Upload.tsx
+│   │   ├── Verification.tsx
+│   │   ├── EvidenceGraph.tsx
+│   │   ├── TransactionNetwork.tsx
+│   │   ├── Investigator.tsx
+│   │   ├── Simulation.tsx
+│   │   ├── CreditAssessment.tsx
+│   │   ├── Reports.tsx
+│   │   ├── AuditTrail.tsx
+│   │   └── Settings.tsx
+│   │
+│   ├── hooks/
+│   ├── services/
+│   ├── types/
+│   ├── utils/
+│   └── styles/
+│
+├── server/
+│   ├── routes/
+│   ├── middleware/
+│   ├── services/
+│   └── config/
+│
+├── python-backend/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── api/
+│   │   ├── core/
+│   │   ├── schemas/
+│   │   ├── models/
+│   │   ├── database/
+│   │   ├── services/
+│   │   ├── ocr/
+│   │   ├── verification/
+│   │   ├── graph/
+│   │   ├── credit/
+│   │   ├── simulation/
+│   │   └── agents/
+│   │
+│   ├── tests/
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   └── README.md
+│
+├── shared/
+│   └── api-contracts/
+│
+├── tests/
+├── .env.example
+├── .gitignore
+└── README.md
+
+Keep UI components separate from API service logic.
+
+Never put all business logic inside one React component.
+
+---
+
+# 21. API CONTRACT
+
+Implement an API contract between Node.js and Python FastAPI.
+
+### Health
+
+GET /health
+
+### Documents
+
+POST /api/v1/documents/upload
+
+GET /api/v1/documents
+
+GET /api/v1/documents/{document_id}
+
+GET /api/v1/documents/{document_id}/preview
+
+### OCR
+
+POST /api/v1/ocr/extract
+
+GET /api/v1/ocr/{document_id}/results
+
+POST /api/v1/ocr/{document_id}/correct
+
+### Verification
+
+POST /api/v1/verification/run
+
+GET /api/v1/verification/findings
+
+GET /api/v1/verification/findings/{finding_id}
+
+### Graphs
+
+GET /api/v1/graph/evidence
+
+GET /api/v1/graph/transactions
+
+POST /api/v1/graph/detect-cycles
+
+GET /api/v1/graph/entities/{entity_id}
+
+### Credit assessment
+
+POST /api/v1/credit/assess
+
+GET /api/v1/credit/assessments/{assessment_id}
+
+### Investigator
+
+POST /api/v1/investigations
+
+GET /api/v1/investigations
+
+POST /api/v1/investigations/{investigation_id}/query
+
+### Simulation
+
+POST /api/v1/simulations/run
+
+GET /api/v1/simulations
+
+GET /api/v1/simulations/{simulation_id}
+
+### Reports
+
+GET /api/v1/reports
+
+GET /api/v1/reports/{report_id}
+
+### WhatsApp
+
+GET /api/v1/integrations/whatsapp/webhook
+
+POST /api/v1/integrations/whatsapp/webhook
+
+Use Pydantic request and response schemas.
+
+Use consistent error formats.
+
+Document the backend API using OpenAPI.
+
+---
+
+# 22. API SECURITY AND CONFIGURATION
+
+The frontend must never contain private API keys.
+
+Use server-side secrets and environment variables.
+
+Node server configuration:
+
+PYTHON_BACKEND_URL
+BACKEND_SERVICE_TOKEN
+
+Python backend configuration:
+
+GEMINI_API_KEY
+GEMINI_MODEL
+DATABASE_URL
+BACKEND_SERVICE_TOKEN
+WHATSAPP_ACCESS_TOKEN
+WHATSAPP_VERIFY_TOKEN
+WHATSAPP_APP_SECRET
+
+Use:
+
+`gemini-3.5-flash-lite`
+
+as the initial configurable model ID, subject to availability and API access.
+
+Do not hardcode this model name in multiple files.
+
+Allow changing it through environment configuration.
+
+The Gemini API key must be configured in the Python service that makes the model calls.
+
+Restrict API access.
+
+Validate uploaded files.
+
+Limit file size and PDF pages.
+
+Use secure temporary files and private document storage.
+
+Clean up temporary uploads.
+
+Do not log sensitive financial documents, PAN values, bank account numbers or full extracted text.
+
+Use synthetic data for development.
+
+Do not commit secrets, customer data or model weights to GitHub.
+
+---
+
+# 23. DEMONSTRATION DATA
+
+Create a realistic synthetic demonstration business.
+
+Business name:
+
+Kaveri Textiles
+
+Use synthetic records only.
+
+Include:
+
+- Business profile.
+- Customers.
+- Suppliers.
+- PAN/GST/Udyam document placeholders.
+- Bank statement records.
+- Financial statements.
+- Loan details.
+- Handwritten ledgers.
+- Printed invoices.
+- WhatsApp messages.
+- Financial transactions.
+
+### Synthetic discrepancy example
+
+Invoice INV001:
+
+₹25,000.
+
+WhatsApp message:
+
+"Kumar says payment is completed."
+
+Bank transaction:
+
+₹20,000.
+
+Finding:
+
+Potential amount discrepancy of ₹5,000.
+
+### Synthetic circular transaction
+
+Business A → Business B: ₹10,000.
+
+Business B → Business C: ₹9,500.
+
+Business C → Business A: ₹9,000.
+
+The Transaction Network must highlight the cycle.
+
+### Synthetic credit assessment
+
+Provide illustrative data with a clearly identified DEMO badge.
+
+Do not present synthetic values as real business assessments.
+
+### Demo mode
+
+Configuration:
+
+DEMO_MODE=true
+
+When enabled:
+- Use synthetic sample records.
+- Use synthetic graphs.
+- Use synthetic findings.
+- Use synthetic credit assessments.
+- Use synthetic simulations.
+
+Clearly label all demo results.
+
+When the real backend is unavailable, do not quietly present mock data as live processing.
+
+Display an explicit Demo Mode indicator.
+
+---
+
+# 24. INTERACTION REQUIREMENTS
+
+Every major UI control must work.
+
+Implement:
+
+- Page navigation.
+- Upload controls.
+- File preview.
+- Document category selection.
+- Table search.
+- Table filters.
+- Sorting.
+- Pagination.
+- Graph interactions.
+- Entity search.
+- Finding selection.
+- Evidence navigation.
+- Credit calculation detail.
+- Simulation sliders.
+- Simulation execution.
+- Investigation history.
+- Report export.
+- Settings panels.
+- Integration status.
+
+### Loading states
+
+Show appropriate loading states for actual operations.
+
+### Empty states
+
+Provide helpful empty states with actionable instructions.
+
+### Error states
+
+Show meaningful errors and retry functionality.
+
+Never implement buttons that look functional but perform no action.
+
+If a feature is not yet connected, identify it as coming soon or configuration required.
+
+---
+
+# 25. RESPONSIVE BEHAVIOUR
+
+Desktop:
+
+- Two-column main workspace.
+- 68% graph.
+- 32% right intelligence panels.
+- Graph takes priority.
+- Right column scrolls independently.
+
+Tablet:
+
+- Reduce graph width only when necessary.
+- Keep panels accessible.
+- Allow panel collapse.
+
+Mobile:
+
+- Graph first.
+- Findings second.
+- Credit assessment third.
+- Simulation fourth.
+- Use compact, touch-friendly controls.
+
+Do not make mobile adaptations break desktop layouts.
+
+---
+
+# 26. TESTING AND ACCEPTANCE CRITERIA
+
+The application is considered successfully generated only when these conditions are met.
+
+### UI/UX
+
+- Light theme applied throughout.
+- White, black and forest green visual language.
+- Graph-first main layout.
+- Right-side findings panel.
+- Right-side credit assessment panel.
+- Right-side simulation panel.
+- Responsive design.
+- Consistent sidebar.
+- Functional navigation.
+
+### Document workflows
+
+- Document upload interface.
+- PAN, GST and Udyam categories.
+- Bank statements.
+- Financial statements.
+- Loan details.
+- Upload progress.
+- Document verification.
+- OCR result viewer.
+- Missing information detection.
+- Manual correction workflow.
+
+### Graph workflows
+
+- Separate evidence graph.
+- Separate transaction graph.
+- NetworkX architecture.
+- Cytoscape visualization.
+- Circular transaction detection.
+- Clickable nodes.
+- Clickable edges.
+- Evidence source references.
+
+### Financial intelligence
+
+- Financial verification.
+- Internal readiness score.
+- Indicative loan estimation.
+- 20% revenue-loss simulation.
+- Collection shock simulation.
+- Expense shock simulation.
+- Simulation impact on credit capacity.
+
+### AI functionality
+
+- Gemini integration structure.
+- OCR extraction structure.
+- Structured JSON.
+- Investigator function calling.
+- Evidence retrieval.
+- AI explanation.
+
+### Architecture
+
+- React frontend.
+- Node application server.
+- Separate FastAPI backend source.
+- PostgreSQL data model.
+- API contracts.
+- Environment configuration.
+- Secure credentials.
+- GitHub-ready structure.
+
+---
+
+# 27. BUILD ORDER
+
+Follow this order carefully.
+
+Do not jump directly into backend integrations before establishing the full UI.
+
+**PHASE 1 — Visual foundation**
+
+Build:
+- Design tokens.
+- Light theme.
+- Global sidebar.
+- Header.
+- Routing.
+- Main workspace.
+
+The main workspace must follow the exact 68% graph / 32% intelligence panel design.
+
+**PHASE 2 — Main intelligence interface**
+
+Build:
+- Graph canvas.
+- Findings & errors.
+- Credit readiness.
+- Indicative loan capacity.
+- AI simulation.
+
+Use synthetic data.
+
+**PHASE 3 — Document management**
+
+Build:
+- Document upload.
+- Document verification.
+- Extraction workspace.
+- Document preview.
+- OCR result editing.
+
+**PHASE 4 — Graph functionality**
+
+Build:
+- Evidence Knowledge Graph.
+- Transaction Network.
+- Node and edge inspectors.
+- Graph filters.
+- Cycle highlighting.
+
+**PHASE 5 — Investigation and financial modules**
+
+Build:
+- AI Investigator.
+- Financial verification.
+- Credit assessment.
+- Loan estimation.
+- Simulation Lab.
+- Reports.
+- Audit Trail.
+
+**PHASE 6 — Backend skeleton and integration**
+
+Create:
+- Node.js API proxy.
+- Python FastAPI service.
+- API contracts.
+- Gemini service.
+- NetworkX services.
+- Database models.
+- Environment configuration.
+
+**PHASE 7 — Final validation**
+
+Check every page.
+
+Check graph rendering.
+
+Check the two separate graph modes.
+
+Check filters and buttons.
+
+Check frontend errors.
+
+Check build errors.
+
+Check responsive behaviour.
+
+---
+
+# 28. FINAL INSTRUCTIONS — NON-NEGOTIABLE
+
+1. Build the application from scratch.
+2. Do not reuse the previous incorrect dark dashboard design.
+3. Use the light black-and-green design language.
+4. Keep the graph as the dominant visual element.
+5. Use the exact three-panel right-side structure.
+6. Give the credit assessment panel a clear loan-capacity visualization.
+7. Make the 20% revenue-loss simulation prominent.
+8. Include all document-upload categories.
+9. Include document verification and OCR workflows.
+10. Use NetworkX for graph processing.
+11. Use Cytoscape.js for graph visualization.
+12. Use FastAPI for the external Python backend.
+13. Use Gemini for multimodal extraction and investigation.
+14. Keep actual, extracted, corrected, demo and simulated data separate.
+15. Do not fabricate verification, OCR or lending results.
+16. Keep the code modular and GitHub-friendly.
+17. Build all required screens, not just the main workspace.
+18. Make the interface functional, not merely decorative.
+19. Do not delete working code or modify unrelated components during subsequent iterations.
+20. After generation, provide a complete implementation summary.
+
+**FINAL PRODUCT VISION**
+
+EvidenceOS must look like a financial investigation workstation.
+
+The left side reveals how financial entities and evidence connect.
+
+The right side explains what is wrong, evaluates financial readiness and demonstrates how the business could perform under financial stress.
+
+The remaining application provides the complete document ingestion, verification, investigation and reporting workflow.
+
+The product should communicate one central idea:
+
+**"Evidence first. Intelligence second. Decisions with accountability."**
