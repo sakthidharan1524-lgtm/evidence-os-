@@ -1,85 +1,117 @@
 # EvidenceOS
 ### Financial Fraud Intelligence Network
+
 **Detect the pattern. Trace the money. Reveal the network.**
 
-EvidenceOS is an investigation workspace for financial institutions. It combines transaction-level analysis, account and merchant intelligence, graph-based relationship analysis, explainable risk indicators, and an AI-assisted investigation workflow to help analysts examine suspicious financial activity.
+EvidenceOS is a hackathon prototype for investigating suspicious financial activity across accounts, transactions, merchants, and devices. It combines deterministic transaction-monitoring rules, relationship analysis, explainable heuristic risk scores, an interactive investigation interface, and a Gemini-assisted multi-stage investigation workflow.
 
-> **Prototype notice:** This repository contains a working fraud-intelligence demo alongside an earlier document-evidence / MSME investigation module. The fraud branch uses a synthetic demonstration dataset. Do not interpret demo alerts, scores, or sample identities as real-world findings.
+> **Prototype and scope notice:** EvidenceOS currently uses a synthetic demonstration dataset. Its primary fraud-detection engine is a TypeScript rule-based engine, not a trained machine-learning fraud classifier. The repository also contains an earlier document-evidence / MSME investigation workflow and an optional Python backend. Features and limitations are described below as they exist in the code; this project does not claim production banking readiness.
 
 ---
 
-## Why EvidenceOS?
+## Problem
 
-Traditional transaction monitoring often surfaces individual suspicious events. Investigators then need to manually connect accounts, beneficiaries, merchants, devices, and transfers to understand the wider pattern.
+A suspicious transaction viewed in isolation may not reveal the wider pattern. Investigators may need to connect multiple transfers, accounts, merchants, devices, and related events to understand why activity deserves review.
 
-EvidenceOS is designed to make that investigation more connected:
+EvidenceOS brings those records into one investigation workflow. It is intended to help an analyst move from a branch-level overview to a suspicious alert, inspect the related entities and transactions, and record an investigation.
 
-- **Branch-level visibility** — monitor accounts, transactions, merchants, alerts, and suspicious clusters.
-- **Network investigation** — move from an overview to a focused account, cluster, or transaction path.
-- **Risk indicators** — combine deterministic detection logic and behavioural signals into reviewable risk scores.
-- **Evidence-led alerts** — inspect the transactions and relationships behind an alert rather than relying on a score alone.
-- **Investigation workflow** — create cases, record notes, update alert status, and examine remediation scenarios.
-- **AI investigation copilot** — ask questions about a case and receive assistance grounded in the available investigation context.
+## What is implemented
 
-## Core capabilities
-
-| Module | What it does |
+| Capability | Current implementation |
 |---|---|
-| Branch overview | Presents branch-level KPIs, activity summaries, risk distribution, alerts, and simulation state |
-| Transaction network | Builds filtered graph views for branch, account, cluster, and transaction-path investigation |
-| Account investigation | Shows account details and connected financial activity |
-| Merchant intelligence | Surfaces merchant profiles, settlement relationships, and risk indicators |
-| Fraud alerts | Lists alerts and supports investigator status updates |
-| Investigation cases | Creates cases, links relevant entities, tracks status, and stores analyst notes |
-| Fraud simulation lab | Runs isolated demo scenarios and allows the simulation state to be reset |
-| Evaluation & metrics | Exposes the demo engine's evaluation report |
-| Investigation copilot | Uses Google Gemini to assist with questions about an investigation |
-| Evidence documents | Retains the earlier document-intake, classification, reconciliation, and evidence-graph workflows |
+| Synthetic banking data | TypeScript dataset generator creates demo accounts, transactions, merchants, devices, beneficiaries, and planted scenarios. |
+| Fraud detection | Deterministic TypeScript rules identify configured patterns such as rapid pass-through activity, circular transfers, transaction splitting, shared-device activity, and merchant settlement anomalies. |
+| Risk scores | Heuristic scores are assembled from manually defined feature contributions. They are prioritisation indicators, not calibrated fraud probabilities. |
+| Graph investigation | The fraud workflow exposes account and transaction relationships for investigation. Cytoscape.js renders interactive graph views in the frontend. |
+| Alerts and cases | Investigators can inspect alerts, update review status, create cases, and add notes. |
+| Simulation | Demo scenarios can be applied and reset within the prototype workflow. |
+| Evaluation | The application exposes an evaluation report that compares rule-engine outputs with synthetic ground-truth labels. |
+| AI-assisted investigation | A sequential multi-stage Gemini workflow analyses retrieved context and produces investigation assistance. |
+| Evidence validation | A deterministic validator checks whether cited identifiers exist in the available EvidenceOS registry and strips invalid references. |
 
-### Detection and investigation signals
+### Detection patterns in the synthetic demo
 
-The demo workflow is structured to help investigate patterns such as:
+The rule engine contains logic for patterns including:
 
-- Unusual transaction behaviour and sudden changes in account activity
-- Potential mule-account relationships and connected account clusters
-- Directed transaction cycles and circular-flow indicators
-- Transaction splitting or movement across linked accounts
-- Merchant and settlement-account relationships
-- Device-linked activity where the demo dataset provides device attributes
+- Potential mule-account funnels and rapid pass-through transfers
+- Directed circular transaction flows
+- Repeated transfers near a configured threshold
+- Account activity associated with device changes or shared devices
+- High-value merchant settlement bursts and reversal patterns
 
-These are **risk indicators, not proof of fraud**. A high score or graph pattern must be reviewed against the underlying records and relevant context.
+These patterns are **investigation signals, not proof of fraud**. The thresholds and conditions are implementation choices in the demo and should not be interpreted as universal banking rules.
 
-## How the system works
+## AI and machine-learning status — read before evaluating
+
+EvidenceOS uses AI assistance, but the fraud-detection engine and the investigation agents have different responsibilities.
+
+### Fraud detection
+
+The primary fraud engine in `shared/fraudDetectionEngine.ts` is deterministic TypeScript logic. It applies predefined conditions and manually assigned feature contributions to produce alerts and heuristic risk scores.
+
+**The current repository does not implement a trained Isolation Forest or LightGBM fraud model.** It does not include a demonstrated model-training pipeline, an independently held-out temporal test set, or validated production model metrics. Do not describe the current detector as a trained ML classifier.
+
+### Gemini investigation workflow
+
+The repository contains a sequential multi-stage investigation orchestrator with these roles:
+
+1. **Evidence Graph Analyst** — retrieves relevant nodes, relationships, and records from the available investigation context.
+2. **Intelligence Analyst** — analyses patterns and observations from retrieved context.
+3. **Investigation Reasoner** — develops investigation findings and supporting paths.
+4. **Verification Validator** — checks cited identifiers against the registered EvidenceOS identifiers and rejects some unsupported or overstated claims.
+5. **Recommendation Strategist** — produces suggested investigative next steps.
+
+This is an AI-assisted investigation workflow, not five independently trained AI models. The validator's identifier checks establish that a referenced ID exists; they do not by themselves prove that the referenced source semantically supports every claim. Confidence values generated by the workflow should not be treated as statistically calibrated probabilities.
+
+### Adaption Labs
+
+Adaption Labs is not represented as an active runtime dependency or an implemented model-training component in the current codebase. Any future use for dataset or training experimentation must be integrated and evaluated before it is claimed as a project capability.
+
+## Architecture
 
 ```mermaid
 flowchart TD
-    A[Demo transaction and entity data] --> B[Data preparation and validation]
-    B --> C[Feature and relationship analysis]
-    C --> D[Fraud indicators and risk scoring]
-    C --> E[Transaction network construction]
-    D --> F[Alerts and investigation findings]
+    A[Synthetic demo dataset] --> B[TypeScript data and fraud services]
+    B --> C[Deterministic detection rules]
+    B --> D[Account and transaction relationships]
+    C --> E[Alerts and heuristic risk indicators]
+    D --> F[Interactive investigation views]
     E --> F
-    F --> G[Investigator dashboard and case workflow]
-    G --> H[Gemini investigation copilot]
-    G --> I[Evaluation and simulation]
+    F --> G[Gemini-assisted multi-stage investigation]
+    G --> H[Identifier and claim safeguards]
+    F --> I[Cases, notes, simulations and evaluation]
+    J[React and TypeScript frontend] --> F
+    K[Optional external Python FastAPI service] -. configured proxy only .-> L[Node / Express application server]
 ```
 
-The current fraud demo is served by the Node.js / Express application. Its branch-intelligence services generate and analyse the demonstration dataset, while the React frontend presents the results. The server also exposes an optional proxy path for an external Python FastAPI service when configured.
+The primary fraud demo runs through the Node.js / Express application and TypeScript branch-intelligence services. The Python service is optional and is not the primary implementation of the 5,000-transaction fraud detector.
 
-## Technology stack
+## Technology
 
-| Layer | Technologies | Responsibility |
+| Layer | Technologies | Actual role |
 |---|---|---|
-| Frontend | React 19, TypeScript, Vite | Interactive investigator interface |
-| Styling and interaction | Tailwind CSS, Motion, Lucide React | Layout, visual system, interaction |
-| Graph visualisation | Cytoscape.js | Interactive transaction and relationship graphs |
-| Charts | Recharts | KPI and evaluation visualisations |
+| Frontend | React 19, TypeScript, Vite | Investigator interface |
+| Styling and interaction | Tailwind CSS, Motion, Lucide React | UI components and interaction |
+| Graph display | Cytoscape.js | Browser-side graph visualisation |
+| Charts | Recharts | Dashboard and evaluation charts |
 | Application server | Node.js, Express, TypeScript | API routes and application orchestration |
-| Data processing | Project-specific TypeScript services | Demo data generation, risk analysis, graph and case workflows |
-| AI assistance | Google Gemini via `@google/genai` | Investigation question answering and reasoning assistance |
-| Optional backend | Python FastAPI (external service) | Optional delegated processing through the configured proxy |
+| Fraud logic | Project-specific TypeScript services | Synthetic data generation, deterministic rules, heuristic scoring, alerts and evaluation |
+| AI assistance | Google Gemini through `@google/genai` | Investigation analysis and question answering |
+| Optional service | Python FastAPI | External delegated processing when configured |
 
-**Important implementation distinction:** Cytoscape.js renders graphs in the browser. The current repository also contains TypeScript graph and financial-analysis utilities. Do not assume that NetworkX, LightGBM, Isolation Forest, SHAP, Neo4j, or Adaption Labs are active runtime dependencies merely because they may be part of a future architecture plan.
+**Not currently claimed as implemented in the main fraud detector:** trained Isolation Forest, LightGBM, SHAP explanations, Neo4j graph storage, or Adaption Labs model optimisation. Cytoscape.js is used for frontend graph rendering; it should not be confused with a backend graph database or a trained graph neural network.
+
+## Repository structure
+
+| Path | Purpose |
+|---|---|
+| `shared/branchDatasetGenerator.ts` | Generates the synthetic branch dataset and ground-truth scenarios |
+| `shared/fraudDetectionEngine.ts` | Deterministic fraud-pattern rules and heuristic risk scoring |
+| `shared/fraudEvaluationEngine.ts` | Evaluation of demo detection outputs against synthetic labels |
+| `server/services/branchIntelligenceStore.ts` | Branch state, dashboard, alerts, graph and investigation operations |
+| `server/services/multiAgent/` | Multi-stage Gemini investigation workflow and validation |
+| `src/` | React frontend, UI components, graph views and supporting services |
+| `python-backend/` | Separate Python service and earlier document/financial analysis functionality |
 
 ## API surface
 
@@ -103,10 +135,10 @@ The fraud-intelligence API is grouped under `/api/v1/branch`.
 | `POST /api/v1/branch/cases/:caseId/notes` | Add an investigator note |
 | `POST /api/v1/branch/simulate` | Run a demo simulation scenario |
 | `POST /api/v1/branch/simulate/reset` | Reset simulation state |
-| `GET /api/v1/branch/evaluation` | Retrieve the evaluation report |
+| `GET /api/v1/branch/evaluation` | Retrieve the demo evaluation report |
 | `POST /api/v1/branch/copilot` | Ask the Gemini-assisted investigation copilot |
 
-Health check: `GET /health` or `GET /api/health`.
+Health checks: `GET /health` and `GET /api/health`.
 
 ## Run locally
 
@@ -114,9 +146,9 @@ Health check: `GET /health` or `GET /api/health`.
 
 - Node.js (LTS recommended)
 - npm
-- A Google Gemini API key for Gemini-powered features
+- Gemini API key for Gemini-powered features
 
-### 1. Clone the repository
+### 1. Clone
 
 ```bash
 git clone https://github.com/sakthidharan1524-lgtm/evidence-os-.git
@@ -129,9 +161,9 @@ cd evidence-os-
 npm install
 ```
 
-### 3. Configure environment variables
+### 3. Configure environment
 
-Copy `.env.example` to `.env` and add your Gemini API key:
+Copy `.env.example` to `.env` and configure the required values. For Gemini-powered features, provide your API key:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
@@ -140,7 +172,7 @@ GEMINI_REASONING_MODEL=gemini-4-hydrogen
 DEMO_MODE=true
 ```
 
-Keep secrets in environment variables. Never commit a real API key.
+Other optional variables are documented in `.env.example`. Keep credentials out of source control.
 
 ### 4. Start the application
 
@@ -148,54 +180,60 @@ Keep secrets in environment variables. Never commit a real API key.
 npm run dev
 ```
 
-The Express server starts on port `3000` and runs the Vite development middleware.
+The Express application uses port `3000` and Vite development middleware.
 
 ### Available scripts
 
 | Command | Description |
 |---|---|
-| `npm run dev` | Start the application server in development |
+| `npm run dev` | Start the application in development |
 | `npm start` | Start the application server |
-| `npm run build` | Build the frontend for production |
+| `npm run build` | Build the frontend |
 | `npm run preview` | Preview the Vite production build |
-| `npm run lint` | Run the TypeScript no-emit check |
+| `npm run lint` | Run the configured TypeScript no-emit check |
 
-## Demo data and evaluation
+## Evaluation: what the current results mean
 
-The fraud-intelligence workflow includes a synthetic branch dataset and endpoints for seeding, re-running detection, graph inspection, simulation, and evaluation.
+The evaluation workflow uses synthetic ground-truth labels created alongside the demo dataset. This is useful for checking whether the implemented rules detect the planted scenarios. It does **not** establish generalisation to unseen fraud, performance on real bank data, or superiority over production fraud systems.
 
-For a credible evaluation:
+When reporting a run, disclose:
 
-1. Keep synthetic ground-truth labels separate from detection inputs.
-2. Report precision, recall, F1, false-positive rate, and PR-AUC where labels support those calculations.
-3. Compare detection results against a clearly defined baseline.
-4. Report dataset size, class balance, test split, and evaluation method.
-5. Measure API and graph-query latency on a stated hardware/runtime configuration.
-6. Never present synthetic-demo performance as evidence of production banking performance.
+- Dataset version, number of accounts and transactions, and class balance
+- Which synthetic scenarios were planted and which were used as negative controls
+- Whether the result is measured on the same generated dataset used to develop the rules
+- Precision, recall, F1 and false-positive rate, with their exact definitions
+- The baseline and thresholds used
+- Runtime environment and measurement method for latency
 
-No production accuracy, fraud-loss reduction, or bank deployment claim is made by this repository README.
+Do not report an accuracy or performance number unless it was produced by a reproducible run and its evaluation setup is stated. Do not present a heuristic risk score as a probability of fraud.
 
-## Responsible use and security
+## Known limitations and security status
 
-- Use synthetic or appropriately authorised and anonymised data for development and demonstrations.
-- Treat alerts, anomaly scores, and graph patterns as leads for human review—not automated findings of guilt.
-- Keep investigator decisions and remediation actions auditable.
-- Restrict access to sensitive financial records and protect API credentials.
-- Apply data minimisation, retention controls, and role-based access before any real deployment.
-- Do not connect this prototype to live payment rails or production banking systems without formal security, privacy, compliance, and operational review.
+- The primary fraud detector is rule-based; no trained ML fraud model is currently implemented.
+- Synthetic planted scenarios are not representative of the full diversity, noise, drift, and adversarial behaviour of real banking data.
+- Some graph and risk indicators are heuristic. A manually assigned value is not a computed graph metric.
+- Gemini-generated analysis can be incorrect. Identifier validation does not guarantee semantic entailment between a source and a claim; human review remains necessary.
+- Account-takeover and shared-device signals are only as reliable as the device and session attributes supplied by the synthetic dataset.
+- The Node / Express branch API currently does not establish authentication and authorisation middleware for those branch routes. It is not safe to expose as a public or production banking API.
+- Process-level demo state is not a substitute for tenant-isolated, durable production storage.
+- Firestore rules do not automatically secure requests handled directly by the Node / Express server.
+- The repository includes a separate earlier document-evidence / MSME workflow. Do not assume its Python graph or financial analysis modules power the main fraud detector.
 
-## Roadmap
+Use synthetic or appropriately authorised and anonymised data. Do not connect this prototype to live payment rails or production banking systems. Alerts and suggested actions are for human investigation; they must not automatically trigger account freezes, transaction reversals, or allegations of wrongdoing.
 
-- Strengthen reproducible data ingestion and schema validation.
-- Document detection rules, feature definitions, and score calibration.
-- Add repeatable benchmark datasets and baseline comparisons.
-- Expand graph investigation with scalable aggregation and explainable path summaries.
-- Harden authentication, authorisation, audit logging, and deployment configuration.
-- Evaluate any external model-training optimisation workflow (including Adaption Labs, if integrated) through controlled experiments before claiming model improvements.
+## Development priorities
+
+1. Add reproducible feature extraction and data validation.
+2. Implement a genuine ML baseline and document its training process, if labelled data supports it.
+3. Use temporal and scenario-separated evaluation, including unseen test cases and realistic negative controls.
+4. Calculate graph metrics from the actual graph rather than assigning illustrative values.
+5. Evaluate claim-to-evidence support, source independence, contradictions, and confidence calibration.
+6. Add authentication, authorisation, tenant isolation, audit logging, and secure deployment controls before any real-data use.
+7. Only then evaluate additional models or training-optimisation tools through controlled experiments.
 
 ## Project status
 
-EvidenceOS is a prototype / hackathon project. The repository includes a fraud-intelligence demo workflow and a separate legacy document-evidence workflow. Some integrations are optional or require environment configuration. Review the source and deployment configuration before treating any feature as production-ready.
+EvidenceOS is a prototype / hackathon project. Its current strengths are a substantial synthetic investigation workflow, deterministic fraud-pattern detection, interactive relationship exploration, and Gemini-assisted investigation. Its current limitations—especially the absence of a trained fraud ML model, independent generalisation evaluation, and production-grade API security—are explicit and should be considered when assessing the project.
 
 ---
 
