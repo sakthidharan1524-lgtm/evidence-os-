@@ -1,8 +1,26 @@
+import js from '@eslint/js';
 import firebaseRulesPlugin from '@firebase/eslint-plugin-security-rules';
 
 export default [
   {
-    ignores: ['dist/**/*', 'node_modules/**/*', 'python-backend/**/*']
+    ignores: [
+      'dist/**/*',
+      'coverage/**/*',
+      'node_modules/**/*',
+      'python-backend/**/*',
+      'firestore.rules.test.ts',
+    ],
   },
-  firebaseRulesPlugin.configs['flat/recommended']
+  firebaseRulesPlugin.configs['flat/recommended'],
+  {
+    files: ['**/*.js', '**/*.mjs'],
+    ...js.configs.recommended,
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-debugger': 'error',
+      'eqeqeq': ['error', 'always'],
+      'no-var': 'error',
+      'prefer-const': 'warn',
+    },
+  },
 ];

@@ -388,7 +388,7 @@ export function BranchCytoscapeCanvas({
             'border-width': 2.5,
             width: 'data(size)',
             height: 'data(size)',
-            shape: 'data(shape)' as any,
+            shape: 'data(shape)' as unknown as cytoscape.Css.NodeShape,
             label: 'data(label)',
             color: '#0f172a',
             'font-size': 9,
@@ -428,7 +428,7 @@ export function BranchCytoscapeCanvas({
           style: {
             width: 'data(width)',
             'line-color': 'data(edgeColor)',
-            'line-style': 'data(lineStyle)' as any,
+            'line-style': 'data(lineStyle)' as unknown as cytoscape.Css.LineStyle,
             'target-arrow-color': 'data(edgeColor)',
             'target-arrow-shape': 'triangle',
             'curve-style': 'bezier',

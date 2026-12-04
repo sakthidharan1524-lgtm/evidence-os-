@@ -1,0 +1,70 @@
+name: EvidenceOS CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-tests:
+    name: Typecheck, Lint, Tests, Coverage & Build
+    runs-on: ubuntu-latest
+    env:
+      CI: 'true'
+      NODE_ENV: 'test'
+      DEMO_MODE: 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun (lockfile installer)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies from lockfile
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f bun.lock ]; then
+            bun install --frozen-lockfile
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: ESLint validation
+        run: npm run lint:eslint
+
+      - name: Run unit tests
+        run: npx vitest run tests/unit
+
+      - name: Run integration tests
+        run: npx vitest run tests/integration
+
+      - name: Generate test coverage report
+        run: npm run test:coverage
+
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidenceos-coverage-report
+          path: coverage/
+          retention-days: 14
+
+      - name: Production build
+        run: npm run build

@@ -429,7 +429,7 @@ export function FinancialNetworkGraph({
         {
           selector: 'node',
           style: {
-            shape: 'data(shape)' as any,
+            shape: 'data(shape)' as unknown as cytoscape.Css.NodeShape,
             'background-color': 'data(bgColor)',
             'border-width': 2,
             'border-color': 'data(borderColor)',
@@ -712,7 +712,7 @@ export function FinancialNetworkGraph({
     });
     cy.layout({
       name: 'preset',
-      positions: (node: any) => canonicalById.get(node.id()) || { x: 0, y: 0 },
+      positions: Object.fromEntries(canonicalById),
       fit: true,
       padding: 44,
       animate: true,
