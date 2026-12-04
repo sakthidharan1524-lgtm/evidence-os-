@@ -8,6 +8,7 @@ export type PageRoute =
   | 'investigation-cases'
   | 'fraud-simulation-lab'
   | 'evaluation-metrics'
+  | 'firebase-dataset'
   | 'data-management'
   | 'evidence-network'
   | 'transaction-investigation'

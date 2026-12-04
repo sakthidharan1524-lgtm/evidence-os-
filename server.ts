@@ -548,9 +548,10 @@ async function startServer() {
     });
   });
 
-  // 4. Firestore Sync Payload Endpoint (returns full records for client Firestore batch seeding)
+  // 4. Firestore Sync Payload Endpoint (returns full records for client Firestore batch sync & audit)
   app.get('/api/v1/branch/firestore-payload', (_req, res) => {
     const state = ensureBranchInitialized();
+    const investigationNotes = state.cases.flatMap((c) => c.notes || []);
     return res.json({
       branch: state.analysis.branch,
       version: state.version,
@@ -561,7 +562,8 @@ async function startServer() {
       beneficiaries: state.analysis.beneficiaries,
       alerts: state.analysis.alerts,
       cases: state.cases,
-      // Provide top 400 representative transactions (all suspicious + representative normal) for fast browser batch sync while full 5,000 reside in branch analysis
+      investigation_notes: investigationNotes,
+      transactions: state.analysis.transactions,
       transactionsSampleForClientBatch: [
         ...state.analysis.transactions.filter((t) => t.is_suspicious),
         ...state.analysis.transactions.filter((t) => !t.is_suspicious).slice(0, 250),

@@ -10,6 +10,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   Store,
   Users,
 } from 'lucide-react';
@@ -27,8 +28,10 @@ import {
   YAxis,
 } from 'recharts';
 import { useBranchIntelligence } from '../../context/BranchIntelligenceContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 export function BranchOverviewPage() {
+  const { setActivePage } = useWorkspace();
   const {
     metrics,
     clusters,
@@ -106,12 +109,11 @@ export function BranchOverviewPage() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={isSeeding}
-            onClick={() => handleSeedDataset(false, 5000)}
-            className="h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold tracking-wide inline-flex items-center gap-2 shadow-lg shadow-emerald-950/50 transition-colors cursor-pointer"
+            onClick={() => setActivePage('firebase-dataset')}
+            className="h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold tracking-wide inline-flex items-center gap-2 shadow-lg shadow-emerald-950/50 transition-colors cursor-pointer"
           >
-            <Database className="w-4 h-4" />
-            <span>{isSeeding ? 'SEEDING DATASET...' : 'GENERATE DEMO BANK DATASET'}</span>
+            <ShieldCheck className="w-4 h-4" />
+            <span>Verify vs. Firebase Dataset</span>
           </button>
 
           <button

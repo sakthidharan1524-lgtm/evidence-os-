@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Bell,
   Building2,
-  Database,
   LogIn,
   LogOut,
   Search,
@@ -50,9 +49,13 @@ const PAGE_META: Record<PageRoute, { title: string; breadcrumb: string }> = {
     title: 'Detection Evaluation & Benchmark Metrics',
     breadcrumb: 'Validation / Graph vs. Baseline',
   },
+  'firebase-dataset': {
+    title: 'Firebase Dataset Explorer & Dashboard Parity Audit',
+    breadcrumb: 'Cloud Firestore / Live Verification',
+  },
   'data-management': {
-    title: 'Firestore Persistence & Dataset Seeding Controls',
-    breadcrumb: 'System / Cloud Firestore & Seeder',
+    title: 'Firestore Persistence & Dataset Management Controls',
+    breadcrumb: 'System / Cloud Firestore',
   },
   'evidence-network': { title: 'Document Evidence Knowledge Graph', breadcrumb: 'Graph / Evidence Network' },
   'transaction-investigation': {
@@ -81,8 +84,6 @@ export function TopHeader() {
     alerts,
     merchants,
     metrics,
-    isSeeding,
-    handleSeedDataset,
     navigateToAccountInvestigation,
     setInspectedAlert,
   } = useBranchIntelligence();
@@ -284,19 +285,6 @@ export function TopHeader() {
             </div>
           )}
         </div>
-
-        {/* Generate Demo Bank Dataset CTA */}
-        <button
-          type="button"
-          disabled={isSeeding}
-          onClick={() => handleSeedDataset(false, 5000)}
-          className="h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Database className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">
-            {isSeeding ? 'SEEDING...' : 'GENERATE DEMO BANK DATASET'}
-          </span>
-        </button>
 
         {/* Firebase Google Sign-In */}
         {user ? (

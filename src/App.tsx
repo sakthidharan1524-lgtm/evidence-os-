@@ -10,6 +10,7 @@ import { AuditTrailPage } from './pages/AuditTrailPage';
 import { BranchAccountInvestigationPage } from './pages/branch/BranchAccountInvestigationPage';
 import { BranchDataManagementPage } from './pages/branch/BranchDataManagementPage';
 import { BranchEvaluationMetricsPage } from './pages/branch/BranchEvaluationMetricsPage';
+import { BranchFirebaseDatasetPage } from './pages/branch/BranchFirebaseDatasetPage';
 import { BranchFraudIntelligencePage } from './pages/branch/BranchFraudIntelligencePage';
 import { BranchFraudSimulationLabPage } from './pages/branch/BranchFraudSimulationLabPage';
 import { BranchInvestigationCasesPage } from './pages/branch/BranchInvestigationCasesPage';
@@ -49,6 +50,8 @@ function WorkspaceShell() {
         return <BranchFraudSimulationLabPage />;
       case 'evaluation-metrics':
         return <BranchEvaluationMetricsPage />;
+      case 'firebase-dataset':
+        return <BranchFirebaseDatasetPage />;
       case 'data-management':
         return <BranchDataManagementPage />;
       // Preserved EvidenceOS Graph & Investigation routes

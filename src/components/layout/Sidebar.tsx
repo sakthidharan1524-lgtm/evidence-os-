@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Store,
+  Table2,
   UserCheck,
 } from 'lucide-react';
 import { useBranchIntelligence } from '../../context/BranchIntelligenceContext';
@@ -35,7 +36,8 @@ const PRIMARY_NAV: NavItem[] = [
   { id: 'investigation-cases', index: '07', label: 'Investigation Cases', icon: FolderKanban },
   { id: 'fraud-simulation-lab', index: '08', label: 'Fraud Simulation Lab', icon: FlaskConical },
   { id: 'evaluation-metrics', index: '09', label: 'Evaluation & Metrics', icon: BarChart3 },
-  { id: 'data-management', index: '10', label: 'Data Management', icon: Database },
+  { id: 'firebase-dataset', index: '10', label: 'Firebase Dataset & Audit', icon: Table2 },
+  { id: 'data-management', index: '11', label: 'Data Management', icon: Database },
 ];
 
 export function Sidebar() {

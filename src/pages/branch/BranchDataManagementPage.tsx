@@ -25,7 +25,7 @@ export function BranchDataManagementPage() {
     handleRerunDetection,
     handleResetSimulation,
   } = useBranchIntelligence();
-  const { loginWithGoogle, user } = useWorkspace();
+  const { setActivePage, loginWithGoogle, user } = useWorkspace();
 
   const [txTargetCount, setTxTargetCount] = useState<number>(5000);
   const [confirmReseedOpen, setConfirmReseedOpen] = useState<boolean>(false);
@@ -113,17 +113,16 @@ export function BranchDataManagementPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <button
             type="button"
-            disabled={isSeeding}
-            onClick={() => handleSeedDataset(false, txTargetCount)}
-            className="p-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-left space-y-1 transition-colors cursor-pointer"
+            onClick={() => setActivePage('firebase-dataset')}
+            className="p-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-left space-y-1 transition-colors cursor-pointer"
           >
             <div className="font-bold text-xs flex items-center gap-2">
               <Database className="w-4 h-4" />
-              <span>1. GENERATE DEMO BANK DATASET</span>
+              <span>1. Open Firebase Dataset &amp; Audit</span>
             </div>
             <div className="text-[11px] text-emerald-100">
-              Seeds 1,000 accounts, 150 merchants, 100 devices &amp; {txTargetCount.toLocaleString()}{' '}
-              transactions (idempotent).
+              Browse live Cloud Firestore collections and verify every dashboard metric against
+              Firebase records.
             </div>
           </button>
 
