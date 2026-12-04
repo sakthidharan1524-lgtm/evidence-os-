@@ -43,6 +43,7 @@ export function BranchOverviewPage() {
     handleSeedDataset,
     navigateToAccountInvestigation,
     navigateToNetworkGraph,
+    selectAlertAndHighlightOnGraph,
     setInspectedAlert,
   } = useBranchIntelligence();
 
@@ -581,15 +582,20 @@ export function BranchOverviewPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        navigateToNetworkGraph({
-                          viewMode: 'suspicious_network',
-                          clusterId: cl.cluster_id,
-                        })
-                      }
+                      onClick={() => {
+                        const matchingAlert = alerts.find((a) => a.cluster_id === cl.cluster_id);
+                        if (matchingAlert) {
+                          selectAlertAndHighlightOnGraph(matchingAlert, true);
+                        } else {
+                          navigateToNetworkGraph({
+                            viewMode: 'branch_overview',
+                            clusterId: cl.cluster_id,
+                          });
+                        }
+                      }}
                       className="text-emerald-400 hover:text-emerald-300 font-semibold"
                     >
-                      Graph →
+                      Locate in Whole Graph →
                     </button>
                     <button
                       type="button"
@@ -712,6 +718,13 @@ export function BranchOverviewPage() {
                   <span className="px-2 py-0.5 rounded bg-red-950 text-red-400 border border-red-800 font-mono text-xs font-bold">
                     {al.risk_score}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => selectAlertAndHighlightOnGraph(al, true)}
+                    className="px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs font-semibold"
+                  >
+                    Locate in Graph
+                  </button>
                   <button
                     type="button"
                     onClick={() => setInspectedAlert(al)}

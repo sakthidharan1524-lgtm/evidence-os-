@@ -1,5 +1,6 @@
 import React from 'react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { OriginalDocumentModal } from './components/common/OriginalDocumentModal';
 import { EvidenceInspectorModal } from './components/branch/EvidenceInspectorModal';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopHeader } from './components/layout/TopHeader';
@@ -21,11 +22,12 @@ import { InvestigatorPage } from './pages/InvestigatorPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TransactionNetworkPage } from './pages/TransactionNetworkPage';
-import { UploadPage } from './pages/UploadPage';
-import { VerificationPage } from './pages/VerificationPage';
 
 function WorkspaceShell() {
-  const { activePage } = useWorkspace();
+  const { activePage, documents, previewDocumentId, setPreviewDocumentId } = useWorkspace();
+  const previewDocument = previewDocumentId
+    ? documents.find((d) => d.id === previewDocumentId) ?? null
+    : null;
 
   const renderPage = () => {
     switch (activePage) {
@@ -49,13 +51,9 @@ function WorkspaceShell() {
         return <BranchEvaluationMetricsPage />;
       case 'data-management':
         return <BranchDataManagementPage />;
-      // Preserved EvidenceOS Document Ingestion & OCR Verification routes
+      // Preserved EvidenceOS Graph & Investigation routes
       case 'evidence-network':
         return <EvidenceGraphPage />;
-      case 'document-upload':
-        return <UploadPage />;
-      case 'document-verification':
-        return <VerificationPage />;
       case 'transaction-investigation':
         return <TransactionNetworkPage />;
       case 'ai-investigator':
@@ -85,6 +83,10 @@ function WorkspaceShell() {
         </main>
       </div>
       <EvidenceInspectorModal />
+      <OriginalDocumentModal
+        document={previewDocument}
+        onClose={() => setPreviewDocumentId(null)}
+      />
     </div>
   );
 }

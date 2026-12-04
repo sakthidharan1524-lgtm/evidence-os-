@@ -10,8 +10,6 @@ export type PageRoute =
   | 'evaluation-metrics'
   | 'data-management'
   | 'evidence-network'
-  | 'document-upload'
-  | 'document-verification'
   | 'transaction-investigation'
   | 'ai-investigator'
   | 'reports'
@@ -500,7 +498,7 @@ export interface VerificationFinding {
     requiredProof: string;
     steps: string[];
     primaryActionLabel: string;
-    primaryActionTarget: 'document-verification' | 'document-upload' | 'ai-investigator';
+    primaryActionTarget: 'evidence-network' | 'transaction-investigation' | 'ai-investigator';
     primaryDocumentId?: string;
     clearingEffect: string;
   };

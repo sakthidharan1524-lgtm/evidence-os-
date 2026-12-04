@@ -17,14 +17,16 @@ export function BranchFraudIntelligencePage() {
     setInspectedAlert,
     setInspectedTransactionId,
     navigateToAccountInvestigation,
-    navigateToNetworkGraph,
+    selectAlertAndHighlightOnGraph,
     handleCreateCaseFromAlert,
     handleUpdateAlertStatus,
+    handleRemediateAlert,
   } = useBranchIntelligence();
 
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [remediatingId, setRemediatingId] = useState<string | null>(null);
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((a) => {
@@ -53,11 +55,11 @@ export function BranchFraudIntelligencePage() {
           </div>
           <h2 className="font-display font-bold text-xl text-white flex items-center gap-2 mt-0.5">
             <ShieldAlert className="w-5 h-5 text-red-400" />
-            <span>Live Branch Fraud Intelligence Register ({alerts.length} Active Findings)</span>
+            <span>Live Branch Fraud Intelligence Register ({alerts.length} Findings)</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
             Every alert is backed by deterministic graph topology, temporal velocity, device
-            fingerprint telemetry, and auditable transaction records.
+            fingerprint telemetry, and auditable dataset remediation workflows.
           </p>
         </div>
 
@@ -65,7 +67,7 @@ export function BranchFraudIntelligencePage() {
           <div className="px-3 py-2 rounded-lg bg-[#0A0F1D] border border-red-900/60">
             <span className="text-slate-400">Critical Alerts: </span>
             <span className="font-bold text-red-400">
-              {alerts.filter((a) => a.severity === 'Critical').length}
+              {alerts.filter((a) => a.severity === 'Critical' && a.status !== 'RESOLVED').length}
             </span>
           </div>
           <div className="px-3 py-2 rounded-lg bg-[#0A0F1D] border border-slate-800">
@@ -73,9 +75,9 @@ export function BranchFraudIntelligencePage() {
             <span className="font-bold text-emerald-400">{clusters.length}</span>
           </div>
           <div className="px-3 py-2 rounded-lg bg-[#0A0F1D] border border-slate-800">
-            <span className="text-slate-400">Open Review: </span>
-            <span className="font-bold text-white">
-              {alerts.filter((a) => a.status === 'OPEN').length}
+            <span className="text-slate-400">Fixed in Dataset: </span>
+            <span className="font-bold text-emerald-400">
+              {alerts.filter((a) => a.status === 'RESOLVED').length}
             </span>
           </div>
         </div>
@@ -100,6 +102,7 @@ export function BranchFraudIntelligencePage() {
             <option value="SUSPICIOUS_MERCHANT">Suspicious Merchant Activity</option>
             <option value="ACCOUNT_TAKEOVER">Account Takeover (ATO)</option>
             <option value="SHARED_DEVICE_IDENTITY">Shared-Device Identity Cluster</option>
+            <option value="TRANSACTION_ANOMALY">High-Value / Off-Hour Transaction Anomaly</option>
           </select>
 
           <select
@@ -111,7 +114,7 @@ export function BranchFraudIntelligencePage() {
             <option value="OPEN">OPEN</option>
             <option value="UNDER_REVIEW">UNDER_REVIEW</option>
             <option value="ESCALATED">ESCALATED</option>
-            <option value="RESOLVED">RESOLVED</option>
+            <option value="RESOLVED">RESOLVED (FIXED IN DATASET)</option>
           </select>
         </div>
 
@@ -174,15 +177,24 @@ export function BranchFraudIntelligencePage() {
                 </div>
               </div>
 
-              {/* 5 Required Action Buttons */}
+              {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setInspectedAlert(alert)}
+                  onClick={() => selectAlertAndHighlightOnGraph(alert, true)}
                   className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>View Evidence</span>
+                  <Network className="w-3.5 h-3.5" />
+                  <span>Locate in Whole Graph</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInspectedAlert(alert)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>View Evidence &amp; Fix Guide</span>
                 </button>
 
                 <button
@@ -191,22 +203,7 @@ export function BranchFraudIntelligencePage() {
                   className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Open Account Investigation</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigateToNetworkGraph({
-                      viewMode: 'suspicious_network',
-                      clusterId: alert.cluster_id || 'ALL',
-                      accountId: alert.primary_account_id,
-                    })
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Network className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Explore Network</span>
+                  <span>Investigate Account</span>
                 </button>
 
                 <button
@@ -215,24 +212,40 @@ export function BranchFraudIntelligencePage() {
                   className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <FilePlus2 className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Create Investigation Case</span>
+                  <span>Create Case</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleUpdateAlertStatus(
-                      alert.alert_id,
-                      alert.status === 'UNDER_REVIEW' ? 'RESOLVED' : 'UNDER_REVIEW'
-                    )
-                  }
-                  className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>
-                    {alert.status === 'UNDER_REVIEW' ? 'Mark Resolved' : 'Mark as Reviewed'}
-                  </span>
-                </button>
+                {alert.status !== 'RESOLVED' ? (
+                  <button
+                    type="button"
+                    disabled={remediatingId === alert.alert_id}
+                    onClick={async () => {
+                      try {
+                        setRemediatingId(alert.alert_id);
+                        await handleRemediateAlert(alert.alert_id);
+                      } finally {
+                        setRemediatingId(null);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
+                    <span>
+                      {remediatingId === alert.alert_id
+                        ? 'Fixing Dataset...'
+                        : 'Apply Fix in Dataset'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateAlertStatus(alert.alert_id, 'OPEN')}
+                    className="px-3 py-1.5 rounded-lg border border-emerald-700 bg-emerald-950/60 text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Fixed in Dataset (Reopen)</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -240,9 +253,21 @@ export function BranchFraudIntelligencePage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
               <div className="lg:col-span-2 space-y-2">
                 <div className="text-[11px] font-mono uppercase text-slate-400">
-                  Explainable Detection Reason &amp; Evidence Trail
+                  Explainable Detection Reason &amp; Dataset Problem Location
                 </div>
                 <p className="text-slate-200 leading-relaxed">{alert.detection_reason}</p>
+                {alert.remediation_guide && (
+                  <div className="p-2.5 rounded-lg bg-emerald-950/25 border border-emerald-800/50 text-[11px] text-emerald-200 space-y-1">
+                    <div>
+                      <strong className="text-emerald-400">Where in Dataset:</strong>{' '}
+                      {alert.remediation_guide.problemLocationSummary}
+                    </div>
+                    <div>
+                      <strong className="text-emerald-400">How to Fix:</strong>{' '}
+                      {alert.remediation_guide.autoCorrectionDescription}
+                    </div>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
                   {alert.evidence_points.map((ep, i) => (
                     <div

@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Database,
-  FileCheck2,
-  FileUp,
   Lock,
   Network,
   RefreshCw,
@@ -27,7 +25,7 @@ export function BranchDataManagementPage() {
     handleRerunDetection,
     handleResetSimulation,
   } = useBranchIntelligence();
-  const { setActivePage, loginWithGoogle, user } = useWorkspace();
+  const { loginWithGoogle, user } = useWorkspace();
 
   const [txTargetCount, setTxTargetCount] = useState<number>(5000);
   const [confirmReseedOpen, setConfirmReseedOpen] = useState<boolean>(false);
@@ -64,8 +62,8 @@ export function BranchDataManagementPage() {
           </h2>
           <p className="text-xs text-slate-400 mt-0.5 max-w-3xl">
             Manage the synthetic dataset for <strong>Coimbatore Rural Bank – Demo Branch</strong>,
-            inspect Cloud Firestore collection schemas, expand transaction scale (5,000 to 20,000
-            records), and access document OCR ingestion.
+            inspect Cloud Firestore collection schemas, and expand transaction scale (5,000 to
+            20,000 records).
           </p>
         </div>
       </div>
@@ -336,49 +334,6 @@ export function BranchDataManagementPage() {
               <span className="font-mono font-bold text-xs text-red-300">11 Scenarios</span>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Preserved Document Upload & Two-Pass OCR Verification Utility */}
-      <div className="p-5 rounded-xl bg-[#0F172A] border border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <div className="text-[11px] font-mono uppercase text-emerald-400">
-            PRESERVED EVIDENCEOS DOCUMENT INGESTION &amp; TWO-PASS OCR PIPELINE
-          </div>
-          <h3 className="font-display font-bold text-base text-white mt-0.5">
-            Financial Document Upload, Two-Pass OCR Extraction &amp; Reconciliation
-          </h3>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Upload multi-page PDF bank statements, ledger books, GST returns, or invoices to execute
-            two-pass Gemini OCR extraction and inspect the document Evidence Graph.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setActivePage('document-upload')}
-            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileUp className="w-3.5 h-3.5" />
-            <span>Open Document Upload &amp; OCR</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActivePage('document-verification')}
-            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileCheck2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>OCR Verification Workspace</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActivePage('evidence-network')}
-            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Network className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Document Evidence Graph</span>
-          </button>
         </div>
       </div>
     </div>

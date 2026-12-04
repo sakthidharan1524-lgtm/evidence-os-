@@ -62,7 +62,6 @@ interface BackendHealthState {
   demoMode: boolean;
   privacyLayerEnabled: boolean;
   whatsappDecommissioned: boolean;
-  paddleOcrEnabled: boolean;
   geminiModel: string;
   geminiReasoningModel: string;
 }
@@ -110,10 +109,12 @@ interface WorkspaceContextValue {
   globalSearchQuery: string;
   setGlobalSearchQuery: (q: string) => void;
 
-  // Documents & Verification
+  // Documents & Proof Preview
   documents: EvidenceDocumentItem[];
   selectedDocumentId: string;
   setSelectedDocumentId: (id: string) => void;
+  previewDocumentId: string | null;
+  setPreviewDocumentId: (id: string | null) => void;
   openDocumentInVerification: (docId: string) => void;
   addUploadedDocument: (docItem: EvidenceDocumentItem) => Promise<void>;
   updateDocumentClassification: (
@@ -138,7 +139,6 @@ interface WorkspaceContextValue {
     docId: string,
     report: DocumentAuthenticityReport
   ) => Promise<void>;
-  reextractWorkspaceDocument: (docId: string) => Promise<EvidenceDocumentItem>;
 
   // Graph & Highlights
   graphMode: GraphMode;
@@ -248,7 +248,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     demoMode: true,
     privacyLayerEnabled: true,
     whatsappDecommissioned: true,
-    paddleOcrEnabled: false,
     geminiModel: 'gemini-3.1-flash-lite',
     geminiReasoningModel: 'gemini-4-hydrogen',
   });
@@ -322,6 +321,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const [selectedDocumentId, setSelectedDocumentId] = useState<string>('DOC001');
+  const [previewDocumentId, setPreviewDocumentId] = useState<string | null>(null);
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>('FND-001');
 
   useEffect(() => {
@@ -503,7 +503,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
             demoMode: data.demoMode !== false,
             privacyLayerEnabled: data.privacyLayerEnabled !== false,
             whatsappDecommissioned: data.whatsappDecommissioned !== false,
-            paddleOcrEnabled: Boolean(data.paddleOcrEnabled),
             geminiModel: data.geminiModel || 'gemini-3.1-flash-lite',
             geminiReasoningModel: data.geminiReasoningModel || 'gemini-4-hydrogen',
           });
@@ -1168,68 +1167,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const reextractWorkspaceDocument = async (docId: string): Promise<EvidenceDocumentItem> => {
-    const existing = documents.find((d) => d.id === docId);
-    const res = await fetch(`/api/v1/documents/${encodeURIComponent(docId)}/reextract`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-      },
-      body: JSON.stringify({
-        businessId: activeWorkspace.id,
-        fileName: existing?.fileName,
-        mimeType: existing?.mimeType,
-        category: existing?.category,
-        subcategory: existing?.subcategory,
-        fileDataUrl: existing?.previewDataUrl?.startsWith('data:')
-          ? existing.previewDataUrl
-          : undefined,
-        textContent: existing?.originalRawText || existing?.previewText || existing?.extractedSummary,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.document) {
-      throw new Error(data?.error || `Two-pass OCR re-extraction failed (HTTP ${res.status}).`);
-    }
-
-    const serverDoc = data.document as EvidenceDocumentItem;
-    const mergedDoc: EvidenceDocumentItem = {
-      ...(existing || serverDoc),
-      ...serverDoc,
-      id: docId,
-      businessId: activeWorkspace.id,
-      previewDataUrl: existing?.previewDataUrl || serverDoc.previewDataUrl,
-      originalFileUrl: existing?.originalFileUrl || serverDoc.originalFileUrl,
-      ocrReport: data.ocrReport || serverDoc.ocrReport,
-    };
-
-    setDocuments((prev) => {
-      const idx = prev.findIndex((d) => d.id === docId);
-      if (idx === -1) return [mergedDoc, ...prev];
-      const next = [...prev];
-      next[idx] = mergedDoc;
-      return next;
-    });
-
-    const billingLabel =
-      mergedDoc.ocrReport?.issuerBusinessName ||
-      mergedDoc.ocrReport?.billedToName ||
-      mergedDoc.structuredExtraction?.businessName ||
-      mergedDoc.fileName;
-
-    await logAuditEvent(
-      'ai_generated',
-      'TWO_PASS_OCR_REEXTRACTED',
-      `${docId} (${mergedDoc.fileName})`,
-      `${mergedDoc.records.length}_RECORDS_${mergedDoc.pageCount}P`,
-      `Completed two-pass OCR via ${data.modelUsed || mergedDoc.ocrReport?.ocrModelUsed || 'gemini-4-hydrogen'}: read ${mergedDoc.pageCount} page(s), detected billing entity "${billingLabel}", extracted ${mergedDoc.records.length} record(s), and rebuilt the Evidence Graph.`
-    );
-
-    return mergedDoc;
-  };
-
   const selectFindingAndHighlight = (finding: VerificationFinding) => {
     setSelectedFindingId(finding.id);
     if (finding.findingType === 'circular_transaction_pattern') {
@@ -1399,7 +1336,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const openDocumentInVerification = (docId: string) => {
     setSelectedDocumentId(docId);
-    setActivePage('document-verification');
+    setPreviewDocumentId(docId);
   };
 
   const clearGraphHighlight = () =>
@@ -1463,6 +1400,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     documents: activeDocuments,
     selectedDocumentId,
     setSelectedDocumentId,
+    previewDocumentId,
+    setPreviewDocumentId,
     openDocumentInVerification,
     addUploadedDocument,
     updateDocumentClassification,
@@ -1470,7 +1409,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     deleteWorkspaceDocument,
     applyManualCorrection,
     updateDocumentAuthenticityReport,
-    reextractWorkspaceDocument,
     graphMode,
     setGraphMode,
     evidenceNodes: builtEvidenceGraph.evidenceNodes,

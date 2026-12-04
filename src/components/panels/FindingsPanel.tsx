@@ -10,7 +10,6 @@ import {
   Info,
   Layers,
   ShieldAlert,
-  UploadCloud,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { formatINR } from '../../utils/financialEngines';
@@ -55,10 +54,10 @@ export function FindingsPanel() {
       openDocumentInVerification(finding.sourceDocumentIds[0] || 'DOC001');
       return;
     }
-    if (guide.primaryActionTarget === 'document-verification') {
-      openDocumentInVerification(guide.primaryDocumentId || finding.sourceDocumentIds[0] || 'DOC001');
-    } else if (guide.primaryActionTarget === 'document-upload') {
-      setActivePage('document-upload');
+    if (guide.primaryDocumentId) {
+      openDocumentInVerification(guide.primaryDocumentId);
+    } else if (guide.primaryActionTarget === 'evidence-network' || guide.primaryActionTarget === 'transaction-investigation') {
+      setActivePage(guide.primaryActionTarget);
     } else {
       setActivePage('ai-investigator');
     }
@@ -344,11 +343,7 @@ export function FindingsPanel() {
                         onClick={() => handlePrimaryAction(finding)}
                         className="px-2.5 py-1.5 rounded-md bg-[#F0F5F1] border border-[#DCE7DF] hover:border-[#176B45] text-[11px] font-semibold text-[#104B32] inline-flex items-center gap-1.5 transition-colors"
                       >
-                        {guide?.primaryActionTarget === 'document-upload' ? (
-                          <UploadCloud className="w-3.5 h-3.5 text-[#176B45]" />
-                        ) : (
-                          <FileSearch className="w-3.5 h-3.5 text-[#176B45]" />
-                        )}
+                        <FileSearch className="w-3.5 h-3.5 text-[#176B45]" />
                         <span>{guide?.primaryActionLabel || 'Inspect Document'}</span>
                       </button>
 

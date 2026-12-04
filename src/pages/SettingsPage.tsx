@@ -195,25 +195,6 @@ export function SettingsPage({ section }: SettingsPageProps) {
               and immutable audit logs.
             </p>
           </div>
-
-          {/* Optional Local PaddleOCR Adapter */}
-          <div className="bg-white border border-[#DCE7DF] rounded-xl p-5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-display font-semibold text-sm text-[#17231E]">
-                <Lock className="w-4 h-4 text-[#176B45]" />
-                <span>Optional PaddleOCR Fallback Adapter</span>
-              </div>
-              <span className="text-xs font-semibold text-[#64746B]">
-                {backendHealth.paddleOcrEnabled ? 'Enabled' : 'Disabled by Default'}
-              </span>
-            </div>
-            <p className="text-xs text-[#64746B] leading-relaxed">
-              Primary OCR runs through server-side Gemini (<code className="font-mono-num">{backendHealth.geminiModel}</code>).
-              A modular PaddleOCR adapter exists in <code className="font-mono-num">python-backend/app/ocr/paddle_adapter.py</code>{' '}
-              and remains disabled (<code className="font-mono-num">ENABLE_PADDLE_OCR=false</code>) unless
-              local recognition benchmarks justify enabling it.
-            </p>
-          </div>
         </div>
       </div>
     );
@@ -585,7 +566,7 @@ export function SettingsPage({ section }: SettingsPageProps) {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <div className="p-3 rounded-lg bg-[#F7FAF8] border border-[#DCE7DF]">
-            <div className="text-[#64746B]">Configured OCR / Low-Latency Model</div>
+            <div className="text-[#64746B]">Configured Low-Latency Model</div>
             <div className="font-mono-num font-semibold text-[#17231E] mt-0.5">
               {backendHealth.geminiModel}
             </div>

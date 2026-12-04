@@ -19,13 +19,15 @@ export function EvidenceInspectorModal() {
     inspectedTransactionId,
     setInspectedTransactionId,
     navigateToAccountInvestigation,
-    navigateToNetworkGraph,
+    selectAlertAndHighlightOnGraph,
     handleCreateCaseFromAlert,
     handleUpdateAlertStatus,
+    handleRemediateAlert,
   } = useBranchIntelligence();
 
   const [txDetail, setTxDetail] = useState<any | null>(null);
   const [txLoading, setTxLoading] = useState(false);
+  const [remediating, setRemediating] = useState(false);
 
   useEffect(() => {
     if (!inspectedTransactionId) {
@@ -113,6 +115,31 @@ export function EvidenceInspectorModal() {
                 <p className="text-slate-300 leading-relaxed">{inspectedAlert.detection_reason}</p>
               </div>
 
+              {/* Where in Dataset is the Problem & How to Correct It */}
+              {inspectedAlert.remediation_guide && (
+                <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-800/60 space-y-2">
+                  <div className="font-semibold text-emerald-300">
+                    Where in Dataset is the Problem &amp; How to Correct It
+                  </div>
+                  <p className="text-slate-200 leading-relaxed">
+                    {inspectedAlert.remediation_guide.problemLocationSummary}
+                  </p>
+                  <div className="p-2 rounded bg-[#0A0F1D] border border-slate-800 font-mono text-[11px] text-amber-300">
+                    Anomalous Fields: {inspectedAlert.remediation_guide.anomalousFieldSummary}
+                  </div>
+                  <div className="space-y-1 pt-1">
+                    <div className="text-[11px] font-semibold text-emerald-400">
+                      Recommended Dataset &amp; Compliance Correction Steps:
+                    </div>
+                    {inspectedAlert.remediation_guide.steps.map((step, idx) => (
+                      <div key={idx} className="text-slate-300 text-[11px]">
+                        {idx + 1}. {step}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Feature Contributions Breakdown */}
               <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2.5">
                 <div className="font-semibold text-slate-200">
@@ -191,7 +218,8 @@ export function EvidenceInspectorModal() {
                         ₹{txDetail.transaction.amount.toLocaleString('en-IN')}
                       </div>
                       <div className="text-[11px] text-slate-400">
-                        Risk Score: {txDetail.transaction.risk_score}/100
+                        Risk Score: {txDetail.transaction.risk_score}/100 • Status:{' '}
+                        {txDetail.transaction.status}
                       </div>
                     </div>
                   </div>
@@ -278,32 +306,50 @@ export function EvidenceInspectorModal() {
               <button
                 type="button"
                 onClick={() => {
+                  const al = inspectedAlert;
+                  setInspectedAlert(null);
+                  setInspectedTransactionId(null);
+                  selectAlertAndHighlightOnGraph(al, true);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Network className="w-3.5 h-3.5" />
+                <span>Locate Problem in Whole Graph</span>
+              </button>
+              {inspectedAlert.status !== 'RESOLVED' && (
+                <button
+                  type="button"
+                  disabled={remediating}
+                  onClick={async () => {
+                    const al = inspectedAlert;
+                    try {
+                      setRemediating(true);
+                      await handleRemediateAlert(al.alert_id);
+                      setInspectedAlert(null);
+                      setInspectedTransactionId(null);
+                      selectAlertAndHighlightOnGraph(al, true);
+                    } finally {
+                      setRemediating(false);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{remediating ? 'Fixing Dataset...' : 'Apply Fix in Dataset & Clear'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
                   const accId = inspectedAlert.primary_account_id;
                   setInspectedAlert(null);
                   setInspectedTransactionId(null);
                   navigateToAccountInvestigation(accId);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>Open Account Investigation</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const al = inspectedAlert;
-                  setInspectedAlert(null);
-                  setInspectedTransactionId(null);
-                  navigateToNetworkGraph({
-                    viewMode: 'suspicious_network',
-                    clusterId: al.cluster_id || 'ALL',
-                    accountId: al.primary_account_id,
-                  });
-                }}
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5"
               >
-                <Network className="w-3.5 h-3.5" />
-                <span>Explore Network</span>
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>Investigate Account</span>
               </button>
               <button
                 type="button"
@@ -316,7 +362,7 @@ export function EvidenceInspectorModal() {
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
-                <span>Create Investigation Case</span>
+                <span>Create Case</span>
               </button>
               <button
                 type="button"
@@ -327,7 +373,7 @@ export function EvidenceInspectorModal() {
                 className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-medium inline-flex items-center gap-1.5"
               >
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Mark as Reviewed</span>
+                <span>Mark Reviewed</span>
               </button>
             </div>
           ) : txDetail?.transaction ? (

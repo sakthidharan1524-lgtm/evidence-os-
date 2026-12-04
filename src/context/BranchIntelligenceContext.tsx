@@ -3,6 +3,7 @@ import {
   BankAccountRecord,
   BankTransactionRecord,
   BranchDashboardMetrics,
+  BranchGraphHighlight,
   BranchGraphPayload,
   EvaluationMetricsReport,
   FraudAlertRecord,
@@ -86,6 +87,12 @@ interface BranchIntelligenceContextValue {
   graphLoading: boolean;
   refreshGraph: () => Promise<void>;
 
+  // Whole-Graph Problem Highlight State
+  graphHighlight: BranchGraphHighlight | null;
+  setGraphHighlight: (highlight: BranchGraphHighlight | null) => void;
+  clearGraphHighlight: () => void;
+  selectAlertAndHighlightOnGraph: (alert: FraudAlertRecord, navigateToGraph?: boolean) => void;
+
   // Account Investigation State
   selectedAccountId: string;
   setSelectedAccountId: (id: string) => void;
@@ -128,6 +135,13 @@ interface BranchIntelligenceContextValue {
     alertId: string,
     status: FraudAlertRecord['status']
   ) => Promise<void>;
+  handleRemediateAlert: (alertId: string, analystNote?: string) => Promise<void>;
+  handleCorrectDatasetRecord: (params: {
+    entityType: 'transaction' | 'account' | 'merchant';
+    entityId: string;
+    updates: Record<string, unknown>;
+    reason?: string;
+  }) => Promise<void>;
   handleCreateCaseFromAlert: (alert: FraudAlertRecord) => Promise<void>;
   handleCreateCustomCase: (input: {
     title: string;
@@ -180,6 +194,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
   const [graphSearchQuery, setGraphSearchQuery] = useState<string>('');
   const [currentGraph, setCurrentGraph] = useState<BranchGraphPayload | null>(null);
   const [graphLoading, setGraphLoading] = useState<boolean>(false);
+  const [graphHighlight, setGraphHighlight] = useState<BranchGraphHighlight | null>(null);
 
   // Account Investigation Controls
   const [selectedAccountId, setSelectedAccountId] = useState<string>('ACC-CBE-0108');
@@ -200,6 +215,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
   const [evaluationLoading, setEvaluationLoading] = useState<boolean>(false);
 
   const clearStatusBanner = useCallback(() => setStatusBanner(null), []);
+  const clearGraphHighlight = useCallback(() => setGraphHighlight(null), []);
 
   const refreshBranchOverview = useCallback(
     async (filters?: { startDate?: string; endDate?: string; channel?: string }) => {
@@ -321,6 +337,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
     async (forceReset: boolean = false, transactionCount: number = 5000) => {
       try {
         setIsSeeding(true);
+        setGraphHighlight(null);
         const result = await executeBranchDatasetSeed({
           forceReset,
           transactionCount,
@@ -398,6 +415,60 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
     [setActivePage]
   );
 
+  const selectAlertAndHighlightOnGraph = useCallback(
+    (alert: FraudAlertRecord, navigateToGraph: boolean = false) => {
+      // Ensure the whole graph is loaded if a cluster or search filter would hide the highlighted problem
+      if (graphClusterId !== 'ALL' && graphClusterId !== alert.cluster_id) {
+        setGraphClusterId('ALL');
+      }
+      if (
+        graphViewMode === 'account_investigation' &&
+        !alert.related_account_ids.includes(graphFocalAccountId)
+      ) {
+        setGraphViewMode('branch_overview');
+      }
+      if (graphSearchQuery.trim()) {
+        setGraphSearchQuery('');
+      }
+
+      const nodeIds = Array.from(
+        new Set(
+          [
+            alert.primary_account_id,
+            ...alert.related_account_ids,
+            alert.merchant_id,
+            alert.device_id,
+          ].filter(Boolean) as string[]
+        )
+      );
+
+      const edgeIds = [...alert.related_transaction_ids];
+      if (alert.merchant_id && alert.primary_account_id) {
+        edgeIds.push(`SETTLE-${alert.merchant_id}->${alert.primary_account_id}`);
+      }
+      if (alert.device_id) {
+        for (const accId of alert.related_account_ids) {
+          edgeIds.push(`DEVLINK-${alert.device_id}->${accId}`);
+        }
+      }
+
+      setGraphHighlight({
+        id: alert.alert_id,
+        title: alert.title,
+        subtitle: `${alert.category_label} • Primary: ${alert.primary_account_id} • ₹${alert.total_flagged_amount.toLocaleString('en-IN')}`,
+        severity: alert.severity,
+        nodeIds,
+        edgeIds,
+        clusterId: alert.cluster_id,
+      });
+
+      if (navigateToGraph) {
+        setActivePage('transaction-network');
+      }
+    },
+    [graphClusterId, graphViewMode, graphFocalAccountId, graphSearchQuery, setActivePage]
+  );
+
   const handleUpdateAlertStatus = useCallback(
     async (alertId: string, status: FraudAlertRecord['status']) => {
       const res = await fetch(`/api/v1/branch/alerts/${encodeURIComponent(alertId)}/status`, {
@@ -416,6 +487,70 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
       }
     },
     []
+  );
+
+  const handleRemediateAlert = useCallback(
+    async (alertId: string, analystNote?: string) => {
+      const res = await fetch(`/api/v1/branch/alerts/${encodeURIComponent(alertId)}/remediate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ analystNote }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMetrics(data.metrics);
+        setClusters(data.clusters || []);
+        setAlerts(data.alerts || []);
+        setCases(data.cases || []);
+        setMetadata(data.metadata || null);
+        if (data.alert) {
+          await syncAlertStatusToFirestore(data.alert);
+        }
+        await Promise.all([
+          refreshGraph(),
+          fetchAccountDetail(selectedAccountId),
+          fetchEvaluationReport(),
+        ]);
+        setStatusBanner({
+          type: 'success',
+          text: data.message || `Applied dataset fix and cleared alert ${alertId}.`,
+        });
+      }
+    },
+    [refreshGraph, fetchAccountDetail, selectedAccountId, fetchEvaluationReport]
+  );
+
+  const handleCorrectDatasetRecord = useCallback(
+    async (params: {
+      entityType: 'transaction' | 'account' | 'merchant';
+      entityId: string;
+      updates: Record<string, unknown>;
+      reason?: string;
+    }) => {
+      const res = await fetch('/api/v1/branch/dataset/correct', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setMetrics(data.metrics);
+        setClusters(data.clusters || []);
+        setAlerts(data.alerts || []);
+        setCases(data.cases || []);
+        setMetadata(data.metadata || null);
+        await Promise.all([
+          refreshGraph(),
+          fetchAccountDetail(selectedAccountId),
+          fetchEvaluationReport(),
+        ]);
+        setStatusBanner({
+          type: 'success',
+          text: data.message || `Updated ${params.entityType} ${params.entityId} in branch dataset.`,
+        });
+      }
+    },
+    [refreshGraph, fetchAccountDetail, selectedAccountId, fetchEvaluationReport]
   );
 
   const handleCreateCaseFromAlert = useCallback(
@@ -574,6 +709,10 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
         currentGraph,
         graphLoading,
         refreshGraph,
+        graphHighlight,
+        setGraphHighlight,
+        clearGraphHighlight,
+        selectAlertAndHighlightOnGraph,
         selectedAccountId,
         setSelectedAccountId,
         accountDetail,
@@ -594,6 +733,8 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
         navigateToAccountInvestigation,
         navigateToNetworkGraph,
         handleUpdateAlertStatus,
+        handleRemediateAlert,
+        handleCorrectDatasetRecord,
         handleCreateCaseFromAlert,
         handleCreateCustomCase,
         handleUpdateCaseStatus,

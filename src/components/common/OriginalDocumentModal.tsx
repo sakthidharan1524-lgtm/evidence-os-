@@ -97,7 +97,7 @@ export function OriginalDocumentModal({ document: doc, onClose }: OriginalDocume
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>Extracted OCR Text</span>
+                <span>Extracted Text &amp; Summary</span>
               </button>
             </div>
 
@@ -177,7 +177,7 @@ export function OriginalDocumentModal({ document: doc, onClose }: OriginalDocume
           ) : (
             <div className="w-full max-w-3xl bg-white border border-[#DCE7DF] rounded-lg p-5 space-y-3">
               <div className="text-xs font-semibold text-[#104B32]">
-                Extracted Text & Summary ({doc.ocrStatus})
+                Extracted Text &amp; Summary
               </div>
               <p className="text-xs text-[#64746B] leading-relaxed">{doc.extractedSummary}</p>
               <div className="p-4 rounded-lg bg-[#FAFDFB] border border-[#DCE7DF] font-mono text-xs leading-relaxed text-[#17231E] whitespace-pre-wrap">

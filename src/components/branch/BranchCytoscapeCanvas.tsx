@@ -1,208 +1,531 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import cytoscape, { Core } from 'cytoscape';
 import {
-  ArrowRight,
-  ExternalLink,
+  CheckCircle2,
+  Crosshair,
+  Eye,
+  Filter,
+  GitCommit,
+  Layers,
   Maximize2,
   RotateCcw,
   ShieldAlert,
+  Wrench,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import {
   BranchGraphEdge,
+  BranchGraphHighlight,
   BranchGraphNode,
   BranchGraphPayload,
+  RiskLevel,
 } from '../../../shared/branchIntelligenceTypes';
 
 interface BranchCytoscapeCanvasProps {
   graph: BranchGraphPayload | null;
+  loading?: boolean;
   heightClass?: string;
+  highlight?: BranchGraphHighlight | null;
+  onClearHighlight?: () => void;
   onSelectAccount?: (accountId: string) => void;
+  onSelectTransaction?: (transactionId: string) => void;
   onInspectTransaction?: (transactionId: string) => void;
-  onExpandAccountEgo?: (accountId: string) => void;
+  onCorrectDatasetRecord?: (params: {
+    entityType: 'transaction' | 'account' | 'merchant';
+    entityId: string;
+    updates: Record<string, unknown>;
+    reason?: string;
+  }) => Promise<void>;
+}
+
+type LayoutMode = 'structured_clusters' | 'cose_force';
+
+function scoreToLevel(score: number): RiskLevel {
+  if (score >= 80) return 'Critical';
+  if (score >= 60) return 'High';
+  if (score >= 35) return 'Medium';
+  return 'Low';
+}
+
+function getNodeColor(node: BranchGraphNode): { bg: string; border: string } {
+  if (node.entityType === 'merchant') {
+    return node.riskScore >= 60
+      ? { bg: '#b91c1c', border: '#7f1d1d' }
+      : { bg: '#1e3a8a', border: '#172554' };
+  }
+  if (node.entityType === 'device') {
+    return node.riskScore >= 60
+      ? { bg: '#9333ea', border: '#581c87' }
+      : { bg: '#475569', border: '#1e293b' };
+  }
+  if (node.entityType === 'beneficiary') {
+    return { bg: '#0369a1', border: '#0c4a6e' };
+  }
+  if (node.riskLevel === 'Critical') return { bg: '#dc2626', border: '#7f1d1d' };
+  if (node.riskLevel === 'High') return { bg: '#ea580c', border: '#9a3412' };
+  if (node.riskLevel === 'Medium') return { bg: '#d97706', border: '#92400e' };
+  return { bg: '#14532d', border: '#052e16' };
+}
+
+function getEdgeColor(edge: BranchGraphEdge): string {
+  if (edge.edgeType === 'USES_DEVICE') return '#9333ea';
+  if (edge.edgeType === 'SETTLEMENT_LINK') return '#1d4ed8';
+  if (edge.status === 'REVERSED') return '#15803d';
+  if (edge.isSuspicious || edge.riskScore >= 80) return '#dc2626';
+  if (edge.riskScore >= 60) return '#ea580c';
+  if (edge.riskScore >= 35) return '#d97706';
+  return '#94a3b8';
+}
+
+function getRiskBadgeStyle(level: RiskLevel): string {
+  if (level === 'Critical') return 'bg-red-50 text-red-700 border-red-200';
+  if (level === 'High') return 'bg-orange-50 text-orange-700 border-orange-200';
+  if (level === 'Medium') return 'bg-amber-50 text-amber-700 border-amber-200';
+  return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+}
+
+/**
+ * Computes deterministic, non-overlapping cluster coordinates so the entire branch
+ * transaction network is organized by topology (Mule hubs, Circular rings, Structuring hubs,
+ * Merchant spikes, ATO proxy drains, Shared device ring, and Legitimate trade cycle).
+ */
+function computeStructuredClusterPositions(
+  nodes: BranchGraphNode[],
+  edges: BranchGraphEdge[]
+): Record<string, { x: number; y: number }> {
+  const positions: Record<string, { x: number; y: number }> = {};
+  if (nodes.length === 0) return positions;
+
+  // Special handling for path or small ego view (<= 16 nodes)
+  if (nodes.length <= 16) {
+    const cx = 480;
+    const cy = 320;
+    const hub =
+      nodes.reduce((best, n) => (n.riskScore > best.riskScore ? n : best), nodes[0]) || nodes[0];
+    positions[hub.id] = { x: cx, y: cy };
+    const others = nodes.filter((n) => n.id !== hub.id);
+    const radius = Math.max(150, others.length * 24);
+    others.forEach((n, idx) => {
+      const angle = (2 * Math.PI * idx) / Math.max(1, others.length) - Math.PI / 2;
+      positions[n.id] = {
+        x: Math.round(cx + radius * Math.cos(angle)),
+        y: Math.round(cy + radius * Math.sin(angle)),
+      };
+    });
+    return positions;
+  }
+
+  const LEGIT_CYCLE_IDS = new Set(['ACC-CBE-0890', 'ACC-CBE-0891', 'ACC-CBE-0892']);
+  const nodeById = new Map<string, BranchGraphNode>();
+  nodes.forEach((n) => nodeById.set(n.id, n));
+
+  // Build adjacency so 1-hop context nodes without an explicit clusterId sit next to their parent cluster
+  const neighborClusterMap = new Map<string, string>();
+  for (const e of edges) {
+    const src = nodeById.get(e.source);
+    const tgt = nodeById.get(e.target);
+    if (src?.clusterId && !tgt?.clusterId) {
+      neighborClusterMap.set(e.target, src.clusterId);
+    } else if (tgt?.clusterId && !src?.clusterId) {
+      neighborClusterMap.set(e.source, tgt.clusterId);
+    }
+  }
+
+  const clusterGroups = new Map<string, BranchGraphNode[]>();
+  for (const n of nodes) {
+    let groupKey = n.clusterId || neighborClusterMap.get(n.id) || '';
+    if (LEGIT_CYCLE_IDS.has(n.id)) {
+      groupKey = 'CLU-LEGIT-CYCLE';
+    }
+    if (!groupKey) {
+      groupKey = 'CLU-CONTEXT';
+    }
+    const list = clusterGroups.get(groupKey) ?? [];
+    list.push(n);
+    clusterGroups.set(groupKey, list);
+  }
+
+  const activeGroups = Array.from(clusterGroups.entries()).filter(([, list]) => list.length > 0);
+
+  // Arrange cluster centers in a clean 4-column grid
+  const cols = 4;
+  const zoneWidth = 540;
+  const zoneHeight = 450;
+
+  activeGroups.forEach(([groupKey, groupNodes], groupIdx) => {
+    const col = groupIdx % cols;
+    const row = Math.floor(groupIdx / cols);
+    const cx = col * zoneWidth + 280;
+    const cy = row * zoneHeight + 240;
+
+    // For circular transaction rings (3-hop, 4-hop, or legitimate trade cycle), place nodes in a clean polygon loop
+    const isCycleGroup =
+      groupKey === 'CLU-LEGIT-CYCLE' ||
+      (groupNodes.length >= 3 &&
+        groupNodes.length <= 6 &&
+        groupNodes.every((n) => n.entityType === 'account'));
+
+    if (isCycleGroup && groupKey !== 'CLU-CONTEXT') {
+      const sorted = [...groupNodes].sort((a, b) => a.id.localeCompare(b.id));
+      const loopNodes = sorted.filter((n) => n.isSuspicious || LEGIT_CYCLE_IDS.has(n.id));
+      const contextExtras = sorted.filter((n) => !loopNodes.includes(n));
+
+      const loopRadius = loopNodes.length <= 3 ? 110 : 130;
+      loopNodes.forEach((n, idx) => {
+        const angle = (2 * Math.PI * idx) / Math.max(1, loopNodes.length) - Math.PI / 2;
+        positions[n.id] = {
+          x: Math.round(cx + loopRadius * Math.cos(angle)),
+          y: Math.round(cy + loopRadius * Math.sin(angle)),
+        };
+      });
+
+      contextExtras.forEach((n, idx) => {
+        const angle = (2 * Math.PI * idx) / Math.max(1, contextExtras.length) + Math.PI / 4;
+        positions[n.id] = {
+          x: Math.round(cx + (loopRadius + 85) * Math.cos(angle)),
+          y: Math.round(cy + (loopRadius + 85) * Math.sin(angle)),
+        };
+      });
+      return;
+    }
+
+    // For hub-based clusters (Mule, Structuring, Merchant, ATO, Shared Device), place hub at center
+    const sorted = [...groupNodes].sort((a, b) => {
+      const aPriority =
+        a.entityType === 'device'
+          ? 300
+          : a.entityType === 'merchant'
+          ? 260
+          : a.isBridgeNode
+          ? 240
+          : a.riskScore;
+      const bPriority =
+        b.entityType === 'device'
+          ? 300
+          : b.entityType === 'merchant'
+          ? 260
+          : b.isBridgeNode
+          ? 240
+          : b.riskScore;
+      return bPriority - aPriority;
+    });
+
+    const centerNode = sorted[0];
+    if (centerNode) {
+      positions[centerNode.id] = { x: cx, y: cy };
+    }
+
+    const satellites = sorted.slice(1);
+    const innerRing = satellites.slice(0, 12);
+    const outerRing = satellites.slice(12);
+
+    const innerRadius = Math.max(125, Math.min(180, innerRing.length * 16));
+    innerRing.forEach((n, idx) => {
+      const angle = (2 * Math.PI * idx) / Math.max(1, innerRing.length) - Math.PI / 2;
+      positions[n.id] = {
+        x: Math.round(cx + innerRadius * Math.cos(angle)),
+        y: Math.round(cy + innerRadius * Math.sin(angle)),
+      };
+    });
+
+    const outerRadius = innerRadius + 80;
+    outerRing.forEach((n, idx) => {
+      const angle = (2 * Math.PI * idx) / Math.max(1, outerRing.length);
+      positions[n.id] = {
+        x: Math.round(cx + outerRadius * Math.cos(angle)),
+        y: Math.round(cy + outerRadius * Math.sin(angle)),
+      };
+    });
+  });
+
+  return positions;
 }
 
 export function BranchCytoscapeCanvas({
   graph,
-  heightClass = 'h-[580px]',
+  loading = false,
+  heightClass = 'h-[620px]',
+  highlight = null,
+  onClearHighlight,
   onSelectAccount,
+  onSelectTransaction,
   onInspectTransaction,
-  onExpandAccountEgo,
+  onCorrectDatasetRecord,
 }: BranchCytoscapeCanvasProps) {
+  const handleSelectTx = onSelectTransaction || onInspectTransaction;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<Core | null>(null);
 
   const [selectedNode, setSelectedNode] = useState<BranchGraphNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<BranchGraphEdge | null>(null);
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>('structured_clusters');
+  const [isolateSubgraph, setIsolateSubgraph] = useState<boolean>(false);
+  const [correctingRecord, setCorrectingRecord] = useState<boolean>(false);
 
+  // Reset isolation when highlight is cleared
   useEffect(() => {
-    if (!containerRef.current || !graph) return;
+    if (!highlight) {
+      setIsolateSubgraph(false);
+    }
+  }, [highlight]);
 
-    const elements: cytoscape.ElementDefinition[] = [];
+  // Filter elements when "Isolate Problem Subgraph" is toggled on, or keep whole graph
+  const activeGraphData = useMemo(() => {
+    if (!graph) return { nodes: [], edges: [] };
+    if (!highlight || !isolateSubgraph) {
+      return { nodes: graph.nodes, edges: graph.edges };
+    }
+    const highlightNodeSet = new Set(highlight.nodeIds);
+    const highlightEdgeSet = new Set(highlight.edgeIds);
 
-    for (const n of graph.nodes) {
-      const size = Math.min(54, Math.max(26, 22 + Math.sqrt(n.degree || 1) * 5));
-      let bgColor = '#1E293B'; // Normal account dark slate
-      let borderColor = '#10B981'; // Emerald
-      let shape: string = 'ellipse';
+    const edges = graph.edges.filter(
+      (e) =>
+        highlightEdgeSet.has(e.id) ||
+        e.transactionIds.some((txId) => highlightEdgeSet.has(txId)) ||
+        (highlightNodeSet.has(e.source) && highlightNodeSet.has(e.target))
+    );
+    for (const e of edges) {
+      highlightNodeSet.add(e.source);
+      highlightNodeSet.add(e.target);
+    }
+    const nodes = graph.nodes.filter((n) => highlightNodeSet.has(n.id));
+    return { nodes, edges };
+  }, [graph, highlight, isolateSubgraph]);
 
-      if (n.entityType === 'merchant') {
-        shape = 'round-rectangle';
-        bgColor = n.isSuspicious ? '#7F1D1D' : '#064E3B';
-        borderColor = n.isSuspicious ? '#EF4444' : '#10B981';
-      } else if (n.entityType === 'device') {
-        shape = 'diamond';
-        bgColor = n.isSuspicious ? '#78350F' : '#1E293B';
-        borderColor = n.isSuspicious ? '#F59E0B' : '#64748B';
-      } else {
-        // Account node
-        if (n.riskLevel === 'Critical') {
-          bgColor = '#7F1D1D';
-          borderColor = '#EF4444';
-        } else if (n.riskLevel === 'High') {
-          bgColor = '#78350F';
-          borderColor = '#F59E0B';
-        } else if (n.riskLevel === 'Medium') {
-          bgColor = '#1E3A8A';
-          borderColor = '#3B82F6';
-        } else {
-          bgColor = '#0F172A';
-          borderColor = '#10B981';
-        }
-      }
+  const elements = useMemo(() => {
+    const positions = computeStructuredClusterPositions(
+      activeGraphData.nodes,
+      activeGraphData.edges
+    );
 
-      if (n.isSimulated) {
-        borderColor = '#A855F7';
-      }
+    const nodes = activeGraphData.nodes.map((n) => {
+      const colors = getNodeColor(n);
+      const size =
+        n.entityType === 'merchant' || n.entityType === 'device'
+          ? 42
+          : n.riskLevel === 'Critical'
+          ? 44
+          : n.riskLevel === 'High'
+          ? 38
+          : 30;
+      const shape =
+        n.entityType === 'merchant'
+          ? 'round-rectangle'
+          : n.entityType === 'device'
+          ? 'diamond'
+          : n.entityType === 'beneficiary'
+          ? 'hexagon'
+          : 'ellipse';
 
-      elements.push({
+      return {
         data: {
           id: n.id,
           label: n.label,
-          bgColor,
-          borderColor,
-          shape,
+          shortLabel: n.id,
+          bgColor: colors.bg,
+          borderColor: colors.border,
           size,
-          borderWidth: n.isBridgeNode || n.isSuspicious ? 3.5 : 2,
-          rawNode: n,
+          shape,
+          isSuspicious: n.isSuspicious ? 'yes' : 'no',
+          raw: n,
         },
-      });
-    }
+        position: positions[n.id] || { x: 400, y: 300 },
+      };
+    });
 
-    const nodeIds = new Set(graph.nodes.map((n) => n.id));
-    for (const e of graph.edges) {
-      if (!nodeIds.has(e.source) || !nodeIds.has(e.target)) continue;
-      const width = Math.min(5.5, Math.max(1.4, Math.log10(Math.max(1000, e.amount)) - 1.8));
-      const lineColor = e.isSimulated
-        ? '#A855F7'
-        : e.isSuspicious
-        ? '#EF4444'
-        : e.edgeType === 'USES_DEVICE'
-        ? '#F59E0B'
-        : '#10B981';
+    const edges = activeGraphData.edges.map((e) => ({
+      data: {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        label: e.status === 'REVERSED' ? `REVERSED • ${e.label}` : e.label,
+        edgeColor: getEdgeColor(e),
+        width:
+          e.edgeType === 'SETTLEMENT_LINK'
+            ? 2.8
+            : e.isSuspicious
+            ? 3.2
+            : e.amount >= 200000
+            ? 2.4
+            : 1.5,
+        lineStyle:
+          e.edgeType === 'USES_DEVICE' || e.status === 'REVERSED'
+            ? 'dashed'
+            : e.edgeType === 'SETTLEMENT_LINK'
+            ? 'dotted'
+            : 'solid',
+        isSuspicious: e.isSuspicious ? 'yes' : 'no',
+        raw: e,
+      },
+    }));
 
-      elements.push({
-        data: {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          label: e.label,
-          lineColor,
-          width,
-          lineStyle: e.edgeType === 'USES_DEVICE' ? 'dashed' : 'solid',
-          rawEdge: e,
-        },
-      });
-    }
+    return [...nodes, ...edges];
+  }, [activeGraphData]);
+
+  // Build Cytoscape instance
+  useEffect(() => {
+    if (!containerRef.current || !graph) return;
 
     if (cyRef.current) {
       cyRef.current.destroy();
+      cyRef.current = null;
     }
 
     const cy = cytoscape({
       container: containerRef.current,
       elements,
-      minZoom: 0.25,
-      maxZoom: 3.0,
+      minZoom: 0.16,
+      maxZoom: 3.2,
       wheelSensitivity: 0.2,
       style: [
         {
           selector: 'node',
           style: {
-            shape: 'data(shape)' as any,
-            width: 'data(size)',
-            height: 'data(size)',
             'background-color': 'data(bgColor)',
             'border-color': 'data(borderColor)',
-            'border-width': 'data(borderWidth)',
+            'border-width': 2.5,
+            width: 'data(size)',
+            height: 'data(size)',
+            shape: 'data(shape)' as any,
             label: 'data(label)',
-            color: '#F8FAFC',
+            color: '#0f172a',
             'font-size': 9,
-            'font-family': 'JetBrains Mono, monospace',
+            'font-weight': 700,
             'text-wrap': 'wrap',
-            'text-max-width': '92px',
+            'text-max-width': '115px',
             'text-valign': 'bottom',
             'text-halign': 'center',
             'text-margin-y': 5,
-            'text-background-color': '#090D16',
-            'text-background-opacity': 0.85,
+            'text-background-color': '#ffffff',
+            'text-background-opacity': 0.9,
             'text-background-padding': '2px',
+            'text-background-shape': 'roundrectangle',
+            'transition-property': 'opacity, border-width, border-color, width, height',
+            'transition-duration': 220,
+          },
+        },
+        {
+          selector: 'node[isSuspicious = "yes"]',
+          style: {
+            'border-width': 3.5,
+            'font-size': 9.5,
           },
         },
         {
           selector: 'node:selected',
           style: {
-            'border-color': '#34D399',
             'border-width': 5,
+            'border-color': '#0f172a',
+            'overlay-color': '#14532d',
+            'overlay-padding': 6,
+            'overlay-opacity': 0.18,
           },
         },
         {
           selector: 'edge',
           style: {
             width: 'data(width)',
-            'line-color': 'data(lineColor)',
+            'line-color': 'data(edgeColor)',
             'line-style': 'data(lineStyle)' as any,
-            'target-arrow-color': 'data(lineColor)',
+            'target-arrow-color': 'data(edgeColor)',
             'target-arrow-shape': 'triangle',
             'curve-style': 'bezier',
             'arrow-scale': 0.9,
             label: 'data(label)',
             'font-size': 8,
-            'font-family': 'JetBrains Mono, monospace',
-            color: '#CBD5E1',
-            'text-background-color': '#090D16',
-            'text-background-opacity': 0.85,
-            'text-background-padding': '2px',
+            'font-weight': 700,
+            color: '#1e293b',
+            'text-background-color': '#ffffff',
+            'text-background-opacity': 0.9,
+            'text-background-padding': '1.5px',
+            'transition-property': 'opacity, width, line-color',
+            'transition-duration': 220,
+          },
+        },
+        {
+          selector: 'edge[isSuspicious = "yes"]',
+          style: {
+            'font-size': 8.5,
+            color: '#991b1b',
           },
         },
         {
           selector: 'edge:selected',
           style: {
-            'line-color': '#38BDF8',
-            'target-arrow-color': '#38BDF8',
-            width: 4,
+            width: 4.5,
+            'line-color': '#0f172a',
+            'target-arrow-color': '#0f172a',
+          },
+        },
+        // Whole-graph highlight classes
+        {
+          selector: '.faded',
+          style: {
+            opacity: 0.14,
+            'text-opacity': 0.25,
+          },
+        },
+        {
+          selector: 'node.highlighted',
+          style: {
+            opacity: 1,
+            'border-width': 5.5,
+            'border-color': '#0f172a',
+            'overlay-color': '#dc2626',
+            'overlay-padding': 7,
+            'overlay-opacity': 0.22,
+            'font-size': 10.5,
+            'z-index': 999,
+          },
+        },
+        {
+          selector: 'edge.highlighted',
+          style: {
+            opacity: 1,
+            width: 4.4,
+            'arrow-scale': 1.15,
+            'font-size': 9.5,
+            'z-index': 998,
           },
         },
       ],
-      layout: {
-        name: 'cose',
-        animate: false,
-        nodeRepulsion: () => 14000,
-        idealEdgeLength: () => 115,
-        padding: 36,
-      },
+      layout:
+        layoutMode === 'structured_clusters'
+          ? {
+              name: 'preset',
+              fit: true,
+              padding: 45,
+            }
+          : {
+              name: 'cose',
+              animate: false,
+              nodeRepulsion: () => 18000,
+              idealEdgeLength: () => 110,
+              edgeElasticity: () => 100,
+              gravity: 0.35,
+              numIter: 600,
+              padding: 45,
+            },
     });
 
     cy.on('tap', 'node', (evt) => {
-      const rawNode = evt.target.data('rawNode') as BranchGraphNode;
-      setSelectedNode(rawNode);
+      const raw = evt.target.data('raw') as BranchGraphNode;
+      setSelectedNode(raw);
       setSelectedEdge(null);
     });
 
+    cy.on('dbltap', 'node', (evt) => {
+      const raw = evt.target.data('raw') as BranchGraphNode;
+      if (raw && raw.entityType === 'account' && onSelectAccount) {
+        onSelectAccount(raw.id);
+      }
+    });
+
     cy.on('tap', 'edge', (evt) => {
-      const rawEdge = evt.target.data('rawEdge') as BranchGraphEdge;
-      setSelectedEdge(rawEdge);
+      const raw = evt.target.data('raw') as BranchGraphEdge;
+      setSelectedEdge(raw);
       setSelectedNode(null);
     });
 
@@ -219,306 +542,581 @@ export function BranchCytoscapeCanvas({
       cy.destroy();
       cyRef.current = null;
     };
-  }, [graph]);
+  }, [elements, graph, layoutMode, onSelectAccount]);
 
-  const handleZoom = (factor: number) => {
-    const cy = cyRef.current;
-    if (!cy) return;
-    cy.zoom({
-      level: cy.zoom() * factor,
-      renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+  // Apply whole-graph highlight & smooth focus whenever `highlight` changes
+  const applyHighlightOnCanvas = useCallback(
+    (animateFit: boolean = true) => {
+      const cy = cyRef.current;
+      if (!cy) return;
+
+      cy.elements().removeClass('faded highlighted');
+
+      if (!highlight || (highlight.nodeIds.length === 0 && highlight.edgeIds.length === 0)) {
+        return;
+      }
+
+      const nodeSet = new Set(highlight.nodeIds);
+      const edgeSet = new Set(highlight.edgeIds);
+
+      // Match edges either explicitly by id, by underlying transactionIds, or connecting two highlighted nodes
+      const matchedEdges = cy.edges().filter((ele) => {
+        const id = ele.id();
+        const src = ele.data('source');
+        const tgt = ele.data('target');
+        const rawEdge = ele.data('raw') as BranchGraphEdge | undefined;
+        if (edgeSet.has(id)) return true;
+        if (rawEdge?.transactionIds?.some((txId) => edgeSet.has(txId))) return true;
+        if (
+          nodeSet.has(src) &&
+          nodeSet.has(tgt) &&
+          (edgeSet.size === 0 ||
+            rawEdge?.isSuspicious ||
+            rawEdge?.edgeType === 'SETTLEMENT_LINK' ||
+            rawEdge?.edgeType === 'USES_DEVICE')
+        ) {
+          return true;
+        }
+        return false;
+      });
+
+      // Also include endpoints of matched edges
+      matchedEdges.forEach((edge) => {
+        nodeSet.add(edge.data('source'));
+        nodeSet.add(edge.data('target'));
+      });
+
+      const matchedNodes = cy.nodes().filter((ele) => nodeSet.has(ele.id()));
+      const highlightedEles = matchedNodes.union(matchedEdges);
+
+      if (highlightedEles.length > 0) {
+        if (!isolateSubgraph) {
+          cy.elements().difference(highlightedEles).addClass('faded');
+        }
+        highlightedEles.addClass('highlighted');
+
+        if (animateFit) {
+          cy.animate({
+            fit: {
+              eles: highlightedEles,
+              padding: 85,
+            },
+            duration: 380,
+          });
+        }
+      }
+    },
+    [highlight, isolateSubgraph]
+  );
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      applyHighlightOnCanvas(true);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [applyHighlightOnCanvas, elements]);
+
+  const handleZoomIn = () => {
+    if (!cyRef.current) return;
+    cyRef.current.zoom(cyRef.current.zoom() * 1.25);
+  };
+
+  const handleZoomOut = () => {
+    if (!cyRef.current) return;
+    cyRef.current.zoom(cyRef.current.zoom() * 0.8);
+  };
+
+  const handleFitWholeGraph = () => {
+    if (!cyRef.current) return;
+    cyRef.current.animate({
+      fit: { eles: cyRef.current.elements(), padding: 40 },
+      duration: 320,
     });
   };
 
-  const handleFit = () => {
-    cyRef.current?.fit(undefined, 36);
+  const handleFocusHighlight = () => {
+    applyHighlightOnCanvas(true);
   };
 
-  const handleRelayout = () => {
-    const cy = cyRef.current;
-    if (!cy) return;
-    cy.layout({
-      name: 'cose',
-      animate: true,
-      animationDuration: 350,
-      nodeRepulsion: () => 14000,
-      idealEdgeLength: () => 115,
-      padding: 36,
-    } as any).run();
+  const handleQuickCorrectEdge = async (
+    edge: BranchGraphEdge,
+    nextStatus: 'REVERSED' | 'COMPLETED'
+  ) => {
+    if (!onCorrectDatasetRecord) return;
+    const primaryTxId = edge.transactionIds[0] || edge.id;
+    try {
+      setCorrectingRecord(true);
+      for (const txId of edge.transactionIds.length > 0 ? edge.transactionIds : [primaryTxId]) {
+        await onCorrectDatasetRecord({
+          entityType: 'transaction',
+          entityId: txId,
+          updates: { status: nextStatus },
+          reason: `Analyst updated transaction ${txId} status to ${nextStatus} from graph inspector.`,
+        });
+      }
+      setSelectedEdge({
+        ...edge,
+        status: nextStatus,
+        isSuspicious: nextStatus === 'REVERSED' ? false : edge.isSuspicious,
+      });
+    } finally {
+      setCorrectingRecord(false);
+    }
   };
+
+  const handleQuickCorrectNode = async (
+    node: BranchGraphNode,
+    nextStatus: 'RESTRICTED' | 'ACTIVE'
+  ) => {
+    if (!onCorrectDatasetRecord) return;
+    try {
+      setCorrectingRecord(true);
+      if (node.entityType === 'merchant') {
+        await onCorrectDatasetRecord({
+          entityType: 'merchant',
+          entityId: node.id,
+          updates: { status: nextStatus },
+          reason: `Analyst updated merchant ${node.id} settlement account controls to ${nextStatus}.`,
+        });
+      } else if (node.entityType === 'account') {
+        await onCorrectDatasetRecord({
+          entityType: 'account',
+          entityId: node.id,
+          updates: {
+            status: nextStatus,
+            kyc_status: nextStatus === 'RESTRICTED' ? 'ENHANCED_DUE_DILIGENCE' : 'VERIFIED',
+          },
+          reason: `Analyst updated account ${node.id} status to ${nextStatus} from graph inspector.`,
+        });
+      }
+    } finally {
+      setCorrectingRecord(false);
+    }
+  };
+
+  const suspiciousNodeCount = useMemo(
+    () => activeGraphData.nodes.filter((n) => n.isSuspicious).length,
+    [activeGraphData.nodes]
+  );
+  const suspiciousEdgeCount = useMemo(
+    () => activeGraphData.edges.filter((e) => e.isSuspicious).length,
+    [activeGraphData.edges]
+  );
 
   return (
-    <div className={`relative w-full ${heightClass} bg-[#080C14] border border-slate-800 rounded-xl overflow-hidden flex`}>
-      {/* Main Cytoscape Viewport */}
-      <div className="relative flex-1 h-full">
-        <div ref={containerRef} className="w-full h-full" />
+    <div
+      className={`relative w-full ${heightClass} bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs`}
+    >
+      {/* Top-Left Legend & Topology Summary */}
+      <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2 bg-white/95 backdrop-blur-xs border border-slate-200 px-3 py-1.5 rounded-md shadow-xs text-[11px]">
+        <span className="font-semibold text-slate-800 mr-1">Topology Legend:</span>
+        <span className="inline-flex items-center gap-1 text-slate-700">
+          <span className="w-2.5 h-2.5 rounded-full bg-red-600 inline-block" /> Critical
+        </span>
+        <span className="inline-flex items-center gap-1 text-slate-700">
+          <span className="w-2.5 h-2.5 rounded-full bg-orange-600 inline-block" /> High Risk
+        </span>
+        <span className="inline-flex items-center gap-1 text-slate-700">
+          <span className="w-2.5 h-2.5 rounded-full bg-amber-600 inline-block" /> Medium
+        </span>
+        <span className="inline-flex items-center gap-1 text-slate-700">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-900 inline-block" /> Normal / Cleared
+        </span>
+        <span className="inline-flex items-center gap-1 text-slate-700">
+          <span className="w-2.5 h-2.5 rounded-xs bg-blue-900 inline-block" /> Merchant
+        </span>
+        <span className="inline-flex items-center gap-1 text-slate-700">
+          <span className="w-2.5 h-2.5 rotate-45 bg-purple-600 inline-block" /> Shared / Proxy Device
+        </span>
+      </div>
 
-        {/* Top-left Legend */}
-        <div className="absolute top-3 left-3 bg-[#0F172A]/95 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-300 flex flex-wrap items-center gap-3 pointer-events-none">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#0F172A] border-2 border-[#10B981]" />
-            <span>Normal Account</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#7F1D1D] border-2 border-[#EF4444]" />
-            <span>Critical Account / Mule</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#064E3B] border-2 border-[#10B981]" />
-            <span>Merchant</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rotate-45 bg-[#78350F] border border-[#F59E0B]" />
-            <span>Device Telemetry</span>
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-4 h-0.5 bg-[#EF4444]" />
-            <span>Suspicious Flow</span>
-          </span>
-        </div>
-
-        {/* Top-right Graph Controls */}
-        <div className="absolute top-3 right-3 flex items-center gap-1.5 bg-[#0F172A]/95 border border-slate-800 rounded-lg p-1">
+      {/* Top-Right Layout Switcher & Zoom Controls */}
+      <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
+        <div className="flex items-center bg-white/95 border border-slate-200 rounded-md shadow-xs p-0.5 text-[11px]">
           <button
             type="button"
-            onClick={() => handleZoom(1.25)}
-            className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
-            title="Zoom in"
+            onClick={() => setLayoutMode('structured_clusters')}
+            className={`px-2 py-1 rounded font-semibold transition-colors ${
+              layoutMode === 'structured_clusters'
+                ? 'bg-emerald-900 text-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+            title="Organize whole branch network into distinct, non-overlapping cluster topologies"
+          >
+            Cluster Map
+          </button>
+          <button
+            type="button"
+            onClick={() => setLayoutMode('cose_force')}
+            className={`px-2 py-1 rounded font-semibold transition-colors ${
+              layoutMode === 'cose_force'
+                ? 'bg-emerald-900 text-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+            title="Force-directed physics layout"
+          >
+            Force Layout
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1 bg-white/95 border border-slate-200 p-1 rounded-md shadow-xs">
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            title="Zoom In"
+            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded transition-colors"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={() => handleZoom(0.8)}
-            className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
-            title="Zoom out"
+            onClick={handleZoomOut}
+            title="Zoom Out"
+            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded transition-colors"
           >
             <ZoomOut className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={handleFit}
-            className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
-            title="Fit graph to screen"
+            onClick={handleFitWholeGraph}
+            title="Fit Entire Branch Graph"
+            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded transition-colors"
           >
             <Maximize2 className="w-4 h-4" />
           </button>
-          <button
-            type="button"
-            onClick={handleRelayout}
-            className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
-            title="Re-run force-directed layout"
-          >
-            <RotateCcw className="w-4 h-4" />
-          </button>
         </div>
-
-        {/* Bottom-left Graph Summary */}
-        {graph && (
-          <div className="absolute bottom-3 left-3 bg-[#0F172A]/95 border border-slate-800 rounded-lg px-3 py-1.5 text-[11px] text-slate-400 font-mono">
-            {graph.summary}
-          </div>
-        )}
       </div>
 
-      {/* Right Inspector Drawer when a Node or Edge is clicked */}
+      {/* Active Problem Highlight Banner (Shows which part of the whole graph is currently highlighted) */}
+      {highlight && (
+        <div className="absolute top-14 left-3 right-3 z-10 bg-slate-900/95 text-white px-3.5 py-2.5 rounded-md shadow-md border border-slate-700 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="p-1.5 rounded bg-red-500/20 border border-red-400/40 text-red-300 shrink-0">
+              <Crosshair className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                  {isolateSubgraph ? 'Isolated Problem Subgraph' : 'Highlighted in Whole Graph'}
+                </span>
+                <span className="text-xs font-bold truncate">{highlight.title}</span>
+              </div>
+              {highlight.subtitle && (
+                <p className="text-[11px] text-slate-300 truncate mt-0.5">
+                  {highlight.subtitle} • {highlight.nodeIds.length} nodes &{' '}
+                  {highlight.edgeIds.length} transactions highlighted
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleFocusHighlight}
+              className="px-2.5 py-1 rounded text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 inline-flex items-center gap-1"
+            >
+              <Crosshair className="w-3 h-3" /> Zoom to Problem
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsolateSubgraph((prev) => !prev)}
+              className={`px-2.5 py-1 rounded text-[11px] font-semibold border inline-flex items-center gap-1 transition-colors ${
+                isolateSubgraph
+                  ? 'bg-emerald-700 hover:bg-emerald-600 text-white border-emerald-500'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
+              }`}
+            >
+              <Filter className="w-3 h-3" />
+              {isolateSubgraph ? 'Show in Whole Graph' : 'Isolate Problem Only'}
+            </button>
+            <button
+              type="button"
+              onClick={handleFitWholeGraph}
+              className="px-2.5 py-1 rounded text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600"
+            >
+              View Full Map
+            </button>
+            {onClearHighlight && (
+              <button
+                type="button"
+                onClick={onClearHighlight}
+                className="p-1 rounded bg-slate-800 hover:bg-red-900/60 text-slate-300 hover:text-white border border-slate-600"
+                title="Clear Graph Highlight"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Cytoscape Viewport */}
+      <div ref={containerRef} className="w-full h-full" />
+
+      {/* Loading Overlay */}
+      {loading && (
+        <div className="absolute inset-0 bg-white/80 backdrop-blur-xs flex items-center justify-center z-20">
+          <div className="flex items-center gap-2.5 px-4 py-2.5 bg-white border border-slate-200 rounded-md shadow-sm text-xs font-medium text-slate-700">
+            <RotateCcw className="w-4 h-4 animate-spin text-emerald-800" />
+            Constructing branch graph topology from dataset records...
+          </div>
+        </div>
+      )}
+
+      {/* Bottom-Left Graph Metrics Footer */}
+      {graph && (
+        <div className="absolute bottom-3 left-3 z-10 bg-white/95 backdrop-blur-xs border border-slate-200 px-3 py-1.5 rounded-md shadow-xs text-[11px] text-slate-600 flex flex-wrap items-center gap-3">
+          <span>
+            Nodes: <strong className="text-slate-900">{activeGraphData.nodes.length}</strong>
+          </span>
+          <span>
+            Edges: <strong className="text-slate-900">{activeGraphData.edges.length}</strong>
+          </span>
+          <span>
+            Suspicious Nodes: <strong className="text-red-700">{suspiciousNodeCount}</strong>
+          </span>
+          <span>
+            Suspicious Edges: <strong className="text-red-700">{suspiciousEdgeCount}</strong>
+          </span>
+        </div>
+      )}
+
+      {/* Selected Node or Edge Floating Inspector + Direct Dataset Fix Controls */}
       {(selectedNode || selectedEdge) && (
-        <div className="w-80 shrink-0 h-full bg-[#0F172A] border-l border-slate-800 p-4 overflow-y-auto text-slate-200 flex flex-col justify-between">
+        <div className="absolute bottom-3 right-3 z-20 w-84 bg-white border border-slate-200 rounded-lg shadow-lg p-3.5 text-xs">
+          <div className="flex items-start justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                {selectedNode ? `GRAPH NODE (${selectedNode.entityType})` : `GRAPH EDGE (${selectedEdge?.edgeType})`}
+              </span>
+              <h4 className="font-bold text-slate-900 text-sm">
+                {selectedNode ? selectedNode.id : selectedEdge?.transactionIds[0] || selectedEdge?.id}
+              </h4>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedNode(null);
+                setSelectedEdge(null);
+              }}
+              className="text-slate-400 hover:text-slate-600 text-xs font-semibold px-1.5 py-0.5"
+            >
+              ✕
+            </button>
+          </div>
+
           {selectedNode && (
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-800">
-                <div>
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">
-                    {selectedNode.entityType} ENTITY
-                  </div>
-                  <div className="font-mono font-bold text-sm text-white mt-0.5">
-                    {selectedNode.id}
-                  </div>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded text-xs font-mono font-semibold ${
-                    selectedNode.riskScore >= 80
-                      ? 'bg-red-950/80 text-red-400 border border-red-800'
-                      : selectedNode.riskScore >= 60
-                      ? 'bg-amber-950/80 text-amber-400 border border-amber-800'
-                      : 'bg-emerald-950/80 text-emerald-400 border border-emerald-800'
-                  }`}
-                >
-                  Risk {selectedNode.riskScore}/100
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Entity Name:</span>
+                <span className="font-semibold text-slate-900 text-right">
+                  {String(
+                    selectedNode.metadata.customer_name ||
+                      selectedNode.metadata.merchant_name ||
+                      selectedNode.metadata.device_fingerprint ||
+                      selectedNode.label.replace('\n', ' ')
+                  )}
                 </span>
               </div>
-
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Subtype / Category</span>
-                  <span className="font-medium text-white">{selectedNode.subType}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Connected Degree</span>
-                  <span className="font-mono text-white">{selectedNode.degree} peers</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Transaction Count</span>
-                  <span className="font-mono text-white">{selectedNode.transactionCount}</span>
-                </div>
-                {selectedNode.totalVolume > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Total Flow Volume</span>
-                    <span className="font-mono text-emerald-400">
-                      ₹{selectedNode.totalVolume.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                )}
-                {Object.entries(selectedNode.metadata).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-2">
-                    <span className="text-slate-400 capitalize">{k.replace(/_/g, ' ')}</span>
-                    <span className="font-mono text-slate-200 truncate max-w-[160px]">
-                      {typeof v === 'number' && k.includes('balance')
-                        ? `₹${v.toLocaleString('en-IN')}`
-                        : String(v)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {selectedNode.entityType === 'account' && (
-                <div className="pt-3 border-t border-slate-800 space-y-2">
-                  {onSelectAccount && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectAccount(selectedNode.id)}
-                      className="w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <span>Open Account Investigation</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  {onExpandAccountEgo && (
-                    <button
-                      type="button"
-                      onClick={() => onExpandAccountEgo(selectedNode.id)}
-                      className="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <span>Focus 2-Hop Ego Network</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+              {selectedNode.subType && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Category / Type:</span>
+                  <span className="font-medium text-slate-800">{selectedNode.subType}</span>
                 </div>
               )}
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Risk Score:</span>
+                <span
+                  className={`px-2 py-0.5 rounded border font-semibold text-[11px] ${getRiskBadgeStyle(
+                    selectedNode.riskLevel
+                  )}`}
+                >
+                  {selectedNode.riskScore}/100 ({selectedNode.riskLevel})
+                </span>
+              </div>
+              {selectedNode.metadata.current_balance !== undefined && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Current Balance:</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    ₹{Number(selectedNode.metadata.current_balance).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              )}
+              {selectedNode.metadata.settlement_account_id && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Settlement Account:</span>
+                  <span className="font-mono font-semibold text-emerald-900">
+                    {String(selectedNode.metadata.settlement_account_id)}
+                  </span>
+                </div>
+              )}
+              {selectedNode.metadata.status && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Dataset Status:</span>
+                  <span className="font-mono font-semibold text-slate-800">
+                    {String(selectedNode.metadata.status)} ({String(selectedNode.metadata.kyc_status || 'VERIFIED')})
+                  </span>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-100 text-[11px]">
+                <div className="bg-slate-50 p-1.5 rounded">
+                  <div className="text-slate-400">Transactions / Degree</div>
+                  <div className="font-semibold text-slate-800">
+                    {selectedNode.transactionCount} tx • Degree {selectedNode.degree}
+                  </div>
+                </div>
+                <div className="bg-slate-50 p-1.5 rounded">
+                  <div className="text-slate-400">Total Flow Volume</div>
+                  <div className="font-semibold text-slate-800">
+                    ₹{(selectedNode.totalVolume / 100000).toFixed(2)}L
+                  </div>
+                </div>
+              </div>
 
-              {selectedNode.entityType === 'merchant' &&
-                selectedNode.metadata.settlement_account_id &&
-                onSelectAccount && (
-                  <div className="pt-3 border-t border-slate-800">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSelectAccount(String(selectedNode.metadata.settlement_account_id))
-                      }
-                      className="w-full py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <span>
-                        Inspect Settlement Account ({String(selectedNode.metadata.settlement_account_id)})
-                      </span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
+              {/* Direct Dataset Correction Actions for Node */}
+              {onCorrectDatasetRecord &&
+                (selectedNode.entityType === 'account' ||
+                  selectedNode.entityType === 'merchant') && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="text-[10px] font-semibold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
+                      <Wrench className="w-3 h-3 text-emerald-800" /> Correct Entity in Dataset
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={correctingRecord}
+                        onClick={() => handleQuickCorrectNode(selectedNode, 'RESTRICTED')}
+                        className="px-2 py-1.5 rounded text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition-colors disabled:opacity-50"
+                      >
+                        Restrict & EDD
+                      </button>
+                      <button
+                        type="button"
+                        disabled={correctingRecord}
+                        onClick={() => handleQuickCorrectNode(selectedNode, 'ACTIVE')}
+                        className="px-2 py-1.5 rounded text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition-colors disabled:opacity-50"
+                      >
+                        Verify Active
+                      </button>
+                    </div>
                   </div>
                 )}
+
+              {selectedNode.entityType === 'account' && onSelectAccount && (
+                <button
+                  type="button"
+                  onClick={() => onSelectAccount(selectedNode.id)}
+                  className="w-full mt-1.5 py-1.5 px-3 bg-emerald-900 hover:bg-emerald-800 text-white font-semibold rounded-md flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  Investigate Account {selectedNode.id}
+                </button>
+              )}
             </div>
           )}
 
           {selectedEdge && (
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-800">
-                <div>
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">
-                    {selectedEdge.edgeType} CORRIDOR
-                  </div>
-                  <div className="font-mono font-bold text-xs text-white mt-0.5">
-                    {selectedEdge.source} → {selectedEdge.target}
-                  </div>
-                </div>
-                <span
-                  className={`px-2 py-0.5 rounded text-xs font-mono font-semibold ${
-                    selectedEdge.isSuspicious
-                      ? 'bg-red-950/80 text-red-400 border border-red-800'
-                      : 'bg-emerald-950/80 text-emerald-400 border border-emerald-800'
-                  }`}
-                >
-                  Risk {selectedEdge.riskScore}/100
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Flow:</span>
+                <span className="font-mono font-semibold text-slate-900">
+                  {selectedEdge.source} → {selectedEdge.target}
                 </span>
               </div>
-
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Transfer Value</span>
-                  <span className="font-mono font-semibold text-emerald-400">
-                    ₹{selectedEdge.amount.toLocaleString('en-IN')}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Transaction Count</span>
-                  <span className="font-mono text-white">{selectedEdge.transactionCount}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Primary Channel</span>
-                  <span className="font-mono text-white">{selectedEdge.channel}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Timestamp</span>
-                  <span className="font-mono text-slate-300">
-                    {selectedEdge.timestamp.slice(0, 19).replace('T', ' ')}
-                  </span>
-                </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Amount & Channel:</span>
+                <span className="font-mono font-bold text-slate-900">
+                  ₹{selectedEdge.amount.toLocaleString('en-IN')} ({selectedEdge.channel})
+                </span>
               </div>
-
+              {selectedEdge.status && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Ledger Status:</span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                      selectedEdge.status === 'REVERSED'
+                        ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                        : 'bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    {selectedEdge.status}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Timestamp:</span>
+                <span className="font-mono text-[11px] text-slate-700">
+                  {new Date(selectedEdge.timestamp).toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Risk Score:</span>
+                <span
+                  className={`px-2 py-0.5 rounded border font-semibold text-[11px] ${getRiskBadgeStyle(
+                    scoreToLevel(selectedEdge.riskScore)
+                  )}`}
+                >
+                  {selectedEdge.riskScore}/100 ({scoreToLevel(selectedEdge.riskScore)})
+                </span>
+              </div>
               {selectedEdge.flagReasons.length > 0 && (
-                <div className="p-2.5 rounded-lg bg-red-950/40 border border-red-900/60 space-y-1">
-                  <div className="text-[11px] font-semibold text-red-400 flex items-center gap-1">
-                    <ShieldAlert className="w-3.5 h-3.5" />
-                    <span>Detection Indicators</span>
+                <div className="pt-1">
+                  <div className="text-[10px] font-semibold uppercase text-red-700 mb-1 flex items-center gap-1">
+                    <GitCommit className="w-3 h-3" /> Edge Evidence Flags
                   </div>
-                  {selectedEdge.flagReasons.map((r, i) => (
-                    <div key={i} className="text-[11px] text-red-200">
-                      • {r}
-                    </div>
-                  ))}
+                  <ul className="space-y-1 text-[11px] text-slate-700 bg-red-50/60 border border-red-100 p-2 rounded max-h-24 overflow-y-auto">
+                    {selectedEdge.flagReasons.map((r, idx) => (
+                      <li key={idx}>• {r}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
-              {selectedEdge.transactionIds.length > 0 && (
-                <div className="pt-2 border-t border-slate-800 space-y-1.5">
-                  <div className="text-[11px] font-semibold text-slate-400">
-                    Underlying Ledger Transactions ({selectedEdge.transactionIds.length})
-                  </div>
-                  <div className="max-h-36 overflow-y-auto space-y-1">
-                    {selectedEdge.transactionIds.map((txId) => (
+              {/* Direct Dataset Correction Actions for Transaction Edge */}
+              {onCorrectDatasetRecord &&
+                selectedEdge.edgeType !== 'USES_DEVICE' &&
+                selectedEdge.edgeType !== 'SETTLEMENT_LINK' && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="text-[10px] font-semibold uppercase text-slate-500 mb-1.5 flex items-center gap-1">
+                      <Wrench className="w-3 h-3 text-emerald-800" /> Correct Transaction in Dataset
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
                       <button
-                        key={txId}
                         type="button"
-                        onClick={() => onInspectTransaction?.(txId)}
-                        className="w-full px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-left text-xs font-mono text-emerald-400 flex items-center justify-between"
+                        disabled={correctingRecord || selectedEdge.status === 'REVERSED'}
+                        onClick={() => handleQuickCorrectEdge(selectedEdge, 'REVERSED')}
+                        className="px-2 py-1.5 rounded text-[11px] font-semibold bg-emerald-900 hover:bg-emerald-800 text-white transition-colors disabled:opacity-40 inline-flex items-center justify-center gap-1"
                       >
-                        <span>{txId}</span>
-                        <span className="text-[10px] text-slate-400">Inspect Evidence →</span>
+                        <CheckCircle2 className="w-3 h-3" /> Reverse Txn
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        disabled={correctingRecord || selectedEdge.status === 'COMPLETED'}
+                        onClick={() => handleQuickCorrectEdge(selectedEdge, 'COMPLETED')}
+                        className="px-2 py-1.5 rounded text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition-colors disabled:opacity-40"
+                      >
+                        Restore Active
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+
+              {handleSelectTx &&
+                selectedEdge.transactionIds.length > 0 &&
+                selectedEdge.edgeType !== 'USES_DEVICE' &&
+                selectedEdge.edgeType !== 'SETTLEMENT_LINK' && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTx(selectedEdge.transactionIds[0])}
+                    className="w-full mt-1.5 py-1.5 px-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-md flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    Inspect Ledger Record ({selectedEdge.transactionIds[0]})
+                  </button>
+                )}
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedNode(null);
-              setSelectedEdge(null);
-            }}
-            className="mt-4 w-full py-1.5 rounded border border-slate-700 text-xs text-slate-400 hover:text-white hover:bg-slate-800"
-          >
-            Close Inspector
-          </button>
         </div>
       )}
     </div>

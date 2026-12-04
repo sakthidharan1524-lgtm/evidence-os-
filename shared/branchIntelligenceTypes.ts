@@ -161,6 +161,40 @@ export interface DeviceRecord {
   risk_score: number;
 }
 
+export interface DatasetProblemComparison {
+  baselineLabel: string;
+  baselineValue: string;
+  observedLabel: string;
+  observedValue: string;
+  varianceLabel: string;
+  varianceValue: string;
+}
+
+export interface DatasetRemediationGuide {
+  problemLocationSummary: string;
+  affectedCollections: string[];
+  anomalousFieldSummary: string;
+  requiredProofOrAction: string;
+  steps: string[];
+  autoCorrectionLabel: string;
+  autoCorrectionDescription: string;
+  clearingEffect: string;
+}
+
+export interface BranchGraphHighlight {
+  id: string;
+  alertId?: string;
+  clusterId?: string;
+  title: string;
+  subtitle?: string;
+  reasonLabel?: string;
+  severity?: RiskLevel;
+  nodeIds: string[];
+  edgeIds: string[];
+  transactionIds?: string[];
+  pathOrder?: string[];
+}
+
 export interface FraudAlertRecord {
   alert_id: string;
   branch_id: string;
@@ -171,6 +205,7 @@ export interface FraudAlertRecord {
   severity: RiskLevel;
   primary_account_id: string;
   merchant_id?: string;
+  device_id?: string;
   cluster_id?: string;
   related_account_ids: string[];
   related_transaction_ids: string[];
@@ -181,6 +216,11 @@ export interface FraudAlertRecord {
   detected_at: string;
   total_flagged_amount: number;
   is_simulated?: boolean;
+  comparison?: DatasetProblemComparison;
+  remediation_guide?: DatasetRemediationGuide;
+  resolution_note?: string;
+  remediated_at?: string;
+  remediation_actions_applied?: string[];
 }
 
 export interface SuspiciousClusterRecord {
@@ -271,6 +311,7 @@ export interface BranchGraphEdge {
   timestamp: string;
   riskScore: number;
   isSuspicious: boolean;
+  status?: string;
   isSimulated?: boolean;
   transactionIds: string[];
   flagReasons: string[];

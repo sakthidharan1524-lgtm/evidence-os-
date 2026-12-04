@@ -54,9 +54,7 @@ const PAGE_META: Record<PageRoute, { title: string; breadcrumb: string }> = {
     title: 'Firestore Persistence & Dataset Seeding Controls',
     breadcrumb: 'System / Cloud Firestore & Seeder',
   },
-  'evidence-network': { title: 'Document Evidence Knowledge Graph', breadcrumb: 'OCR / Evidence Graph' },
-  'document-upload': { title: 'Financial Document Upload & Two-Pass OCR', breadcrumb: 'OCR / Upload' },
-  'document-verification': { title: 'Document Verification & Reconciliation', breadcrumb: 'OCR / Verification' },
+  'evidence-network': { title: 'Document Evidence Knowledge Graph', breadcrumb: 'Graph / Evidence Network' },
   'transaction-investigation': {
     title: 'Transaction Investigation',
     breadcrumb: 'Graphs / Transaction Network',

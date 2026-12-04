@@ -14,7 +14,6 @@ import {
   Save,
   Search,
   Sparkles,
-  UploadCloud,
   X,
   ZoomIn,
   ZoomOut,
@@ -247,7 +246,6 @@ export function FinancialNetworkGraph({
     setGraphHighlight,
     clearGraphHighlight,
     openDocumentInVerification,
-    setActivePage,
     savedNodePositions,
     saveGraphPositions,
     resetSavedGraphPositions,
@@ -1072,25 +1070,12 @@ export function FinancialNetworkGraph({
       <div className="relative flex-1 min-h-[420px] bg-[#FAFDFB]">
         {baseNodes.length === 0 ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center">
-            <div className="w-12 h-12 rounded-xl bg-[#F0F5F1] border border-[#DCE7DF] flex items-center justify-center text-[#176B45] mb-3">
-              <UploadCloud className="w-6 h-6" />
-            </div>
             <h3 className="font-display font-semibold text-base text-[#17231E]">
               No Evidence Nodes Yet
             </h3>
             <p className="text-xs text-[#64746B] max-w-md mt-1 leading-relaxed">
-              EvidenceOS constructs the lending graph strictly from verified uploaded documents.
-              Upload Financial Statements, Bank Statements, GST Returns, Invoices, Registration
-              Certificates, or Credit Reports to populate this graph automatically.
+              No financial evidence records are currently loaded in this workspace.
             </p>
-            <button
-              type="button"
-              onClick={() => setActivePage('document-upload')}
-              className="mt-4 px-4 py-2 rounded-lg bg-[#176B45] hover:bg-[#104B32] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>Upload MSME Documents</span>
-            </button>
           </div>
         ) : (
           <>
@@ -1310,7 +1295,7 @@ export function FinancialNetworkGraph({
                       <div className="space-y-1.5 pb-3 border-b border-[#DCE7DF]">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] font-semibold text-[#17231E]">
-                            OCR Line-Item Citations
+                            Line-Item Citations
                           </span>
                           <span className="text-[10px] font-mono-num text-[#64746B]">
                             {srcDoc.ocrReport?.totalPages || srcDoc.pageCount}p · {srcDoc.records.length} rows

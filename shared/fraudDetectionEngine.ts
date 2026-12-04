@@ -375,6 +375,29 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
             status: 'OPEN',
             detected_at: passThroughTxs[0].timestamp,
             total_flagged_amount: sumInflow,
+            comparison: {
+              baselineLabel: 'Avg Monthly Balance',
+              baselineValue: `₹${acc.average_monthly_balance.toLocaleString('en-IN')}`,
+              observedLabel: '2-Hr Fan-In Inflow',
+              observedValue: `₹${sumInflow.toLocaleString('en-IN')} (${distinctSenders.size} feeders)`,
+              varianceLabel: 'Pass-Through Ratio',
+              varianceValue: `${((1 - retentionRatio) * 100).toFixed(1)}% in <90m`,
+            },
+            remediation_guide: {
+              problemLocationSummary: `Firestore /accounts/${acc.account_id} & /transactions (${allInvolvedTx.length} fan-in/pass-through ledger rows: ${allInvolvedTx[0].transaction_id}..${allInvolvedTx[allInvolvedTx.length - 1].transaction_id})`,
+              affectedCollections: ['/accounts', '/transactions'],
+              anomalousFieldSummary: `Account ${acc.account_id} (avg balance ₹${acc.average_monthly_balance.toLocaleString('en-IN')}) received ${windowInTxs.length} synchronized transfers from ${distinctSenders.size} unrelated senders and forwarded ₹${passOutSum.toLocaleString('en-IN')} (${((1 - retentionRatio) * 100).toFixed(1)}%) within 90 minutes.`,
+              requiredProofOrAction:
+                'Place debit freeze on aggregator account, reverse unverified pass-through relay transfers, and demand source-of-funds KYC proof from feeder accounts.',
+              steps: [
+                `Inspect fan-in inflow rows (${windowInTxs.map((t) => t.transaction_id).join(', ')}) in /transactions against ${acc.account_id} baseline profile.`,
+                `Verify pass-through relay transfers (${passThroughTxs.map((t) => t.transaction_id).join(', ')}) for commercial invoice backing.`,
+                `Restrict mule aggregator ${acc.account_id} and reverse unauthorized pass-through transactions in dataset.`,
+              ],
+              autoCorrectionLabel: 'Reverse Pass-Through Transfers & Restrict Mule Account',
+              autoCorrectionDescription: `Marks ${passThroughTxs.length + downstreamHopTxs.length} pass-through relay transactions as REVERSED, sets ${acc.account_id} status to RESTRICTED (ENHANCED_DUE_DILIGENCE), and recalculates graph risk.`,
+              clearingEffect: 'Breaks the mule pass-through corridor in the dataset and clears this alert to RESOLVED.',
+            },
           });
           break; // Move to next account once burst is captured
         }
@@ -504,6 +527,29 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
             status: 'OPEN',
             detected_at: tx3.timestamp,
             total_flagged_amount: tx1.amount,
+            comparison: {
+              baselineLabel: 'Initial Hop 1 Principal',
+              baselineValue: `₹${tx1.amount.toLocaleString('en-IN')}`,
+              observedLabel: 'Returned Hop 3 Amount',
+              observedValue: `₹${tx3.amount.toLocaleString('en-IN')}`,
+              varianceLabel: 'Round-Trip Velocity',
+              varianceValue: `${retentionPct}% in ${durationHours}h`,
+            },
+            remediation_guide: {
+              problemLocationSummary: `Firestore /transactions (${cycleTxs.map((t) => t.transaction_id).join(', ')}) forming closed loop across /accounts (${cycleAccs.join(' → ')} → ${a})`,
+              affectedCollections: ['/transactions', '/accounts'],
+              anomalousFieldSummary: `3 directed high-value transfers (${cycleTxs.map((t) => `${t.transaction_id}: ₹${t.amount.toLocaleString('en-IN')}`).join(' → ')}) form a closed cycle returning ${retentionPct}% of capital within ${durationHours} hours without commercial delivery window.`,
+              requiredProofOrAction:
+                'Verify GST tax invoices and e-Way bills for each leg, or reverse the circular layering transactions to break the artificial turnover loop.',
+              steps: [
+                `Inspect Hop 1 (${tx1.transaction_id}), Hop 2 (${tx2.transaction_id}), and Hop 3 (${tx3.transaction_id}) timestamps and counterparties.`,
+                `Check if corroborating GST invoices or delivery challans exist for ${cycleAccs.join(', ')}.`,
+                `Reverse the unsubstantiated circular loop transactions (${cycleTxs.map((t) => t.transaction_id).join(', ')}) and place participating accounts under EDD.`,
+              ],
+              autoCorrectionLabel: 'Break Circular Loop & Reverse Layering Transfers',
+              autoCorrectionDescription: `Reverses circular transactions (${cycleTxs.map((t) => t.transaction_id).join(', ')}) in /transactions and sets ${cycleAccs.join(', ')} KYC status to ENHANCED_DUE_DILIGENCE.`,
+              clearingEffect: 'Eliminates the 3-hop circular cycle in the dataset and resolves this alert.',
+            },
           });
         } else if (d !== b && d !== c) {
           // Check 4-hop rapid cycle: A -> B -> C -> D -> A
@@ -593,6 +639,29 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
               status: 'OPEN',
               detected_at: tx4.timestamp,
               total_flagged_amount: tx1.amount,
+              comparison: {
+                baselineLabel: 'Initial Hop 1 Principal',
+                baselineValue: `₹${tx1.amount.toLocaleString('en-IN')}`,
+                observedLabel: 'Returned Hop 4 Amount',
+                observedValue: `₹${tx4.amount.toLocaleString('en-IN')}`,
+                varianceLabel: '4-Hop Return Rate',
+                varianceValue: `${retentionPct}% in ${durationHours}h`,
+              },
+              remediation_guide: {
+                problemLocationSummary: `Firestore /transactions (${cycleTxs.map((t) => t.transaction_id).join(', ')}) forming 4-node loop across /accounts (${cycleAccs.join(' → ')} → ${a})`,
+                affectedCollections: ['/transactions', '/accounts'],
+                anomalousFieldSummary: `4 sequential transfers (${cycleTxs.map((t) => t.transaction_id).join(' → ')}) rotate ₹${tx1.amount.toLocaleString('en-IN')} across 4 accounts and return ${retentionPct}% to origin ${a} in ${durationHours} hours.`,
+                requiredProofOrAction:
+                  'Audit underlying trade contracts across all 4 entities or reverse the 4-hop circular layering transactions in the ledger.',
+                steps: [
+                  `Review all 4 hop legs (${cycleTxs.map((t) => t.transaction_id).join(', ')}) in /transactions.`,
+                  `Confirm absence of multi-week commercial settlement lag across ${cycleAccs.join(', ')}.`,
+                  `Reverse the 4 circular layering legs and mark ${cycleAccs.join(', ')} for Enhanced Due Diligence.`,
+                ],
+                autoCorrectionLabel: 'Break 4-Hop Circular Ring & Reverse Transfers',
+                autoCorrectionDescription: `Marks ${cycleTxs.map((t) => t.transaction_id).join(', ')} as REVERSED and flags ${cycleAccs.join(', ')} under ENHANCED_DUE_DILIGENCE.`,
+                clearingEffect: 'Breaks the 4-hop directed cycle in the graph and clears this alert.',
+              },
             });
           }
         }
@@ -688,6 +757,29 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
           status: 'OPEN',
           detected_at: burst[burst.length - 1].timestamp,
           total_flagged_amount: totalStructured,
+          comparison: {
+            baselineLabel: 'Reporting Threshold',
+            baselineValue: '₹50,000 / tx',
+            observedLabel: `Split Band (${burst.length} tx)`,
+            observedValue: `₹${Math.min(...burst.map((b) => b.amount)).toLocaleString('en-IN')}–₹${Math.max(...burst.map((b) => b.amount)).toLocaleString('en-IN')}`,
+            varianceLabel: 'Cumulative Evasion',
+            varianceValue: `₹${totalStructured.toLocaleString('en-IN')} in <75m`,
+          },
+          remediation_guide: {
+            problemLocationSummary: `Firestore /accounts/${acc.account_id} & /transactions (${burst.map((t) => t.transaction_id).join(', ')})`,
+            affectedCollections: ['/transactions', '/accounts'],
+            anomalousFieldSummary: `${burst.length} outbound rows from ${acc.account_id} to ${receivers.join(', ')} have amounts deliberately clustered in [₹47,900..₹49,900] within 75 minutes to bypass the ₹50,000 PAN/reporting threshold.`,
+            requiredProofOrAction:
+              'Aggregate the split transfers for statutory CTR/STR reporting, reverse the structured batch, and restrict sender account.',
+            steps: [
+              `Inspect the ${burst.length} split transactions (${burst.map((t) => t.transaction_id).join(', ')}) in /transactions.`,
+              `Verify that all ${burst.length} legs target ${receivers.join(', ')} within a single 75-minute window.`,
+              `Reverse the structured split transfers and place ${acc.account_id} under statutory reporting hold.`,
+            ],
+            autoCorrectionLabel: 'Reverse Structured Split Batch & Restrict Account',
+            autoCorrectionDescription: `Reverses the ${burst.length} sub-₹50k split transfers (${burst.map((t) => t.transaction_id).join(', ')}) and sets ${acc.account_id} to RESTRICTED.`,
+            clearingEffect: 'Removes the active structuring burst from the dataset and resolves this alert.',
+          },
         });
         break;
       }
@@ -761,6 +853,7 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
         risk_score: 94,
         severity: 'Critical',
         primary_account_id: acc.account_id,
+        device_id: foreignDevId,
         cluster_id: clusterId,
         related_account_ids: allAccs,
         related_transaction_ids: foreignHighValueTxs.map((t) => t.transaction_id),
@@ -775,6 +868,29 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
         status: 'OPEN',
         detected_at: foreignHighValueTxs[foreignHighValueTxs.length - 1].timestamp,
         total_flagged_amount: totalDrained,
+        comparison: {
+          baselineLabel: 'Registered Device',
+          baselineValue: `${acc.registered_device_id} (${acc.city})`,
+          observedLabel: 'Hijack Proxy Device',
+          observedValue: `${foreignDevId} (${foreignDev?.ip_subnet ?? '185.220.x.x'})`,
+          varianceLabel: 'Rapid Balance Drain',
+          varianceValue: `₹${totalDrained.toLocaleString('en-IN')} (${foreignHighValueTxs.length} tx)`,
+        },
+        remediation_guide: {
+          problemLocationSummary: `Firestore /accounts/${acc.account_id}, /devices/${foreignDevId}, & /transactions (${foreignHighValueTxs.map((t) => t.transaction_id).join(', ')})`,
+          affectedCollections: ['/accounts', '/devices', '/transactions'],
+          anomalousFieldSummary: `Transactions ${foreignHighValueTxs.map((t) => t.transaction_id).join(', ')} show device_id = ${foreignDevId} (${foreignDev?.primary_location ?? 'Remote Proxy'}) instead of registered_device_id = ${acc.registered_device_id}, draining ₹${totalDrained.toLocaleString('en-IN')}.`,
+          requiredProofOrAction:
+            'Block foreign proxy device DEV-CBE-099, reverse the unauthorized drain transfers, and restore the victim account balance and registered device binding.',
+          steps: [
+            `Compare /accounts/${acc.account_id}.registered_device_id (${acc.registered_device_id}) against /transactions device_id (${foreignDevId}).`,
+            `Verify IP subnet anomaly (${foreignDev?.ip_subnet ?? '185.220.101.0/24'}) on ${foreignHighValueTxs.map((t) => t.transaction_id).join(', ')}.`,
+            `Revoke foreign device ${foreignDevId}, reverse drain transactions, and restore ₹${totalDrained.toLocaleString('en-IN')} to ${acc.account_id}.`,
+          ],
+          autoCorrectionLabel: 'Revoke Proxy Device & Restore Drained Balance',
+          autoCorrectionDescription: `Reverses unauthorized drain transactions (${foreignHighValueTxs.map((t) => t.transaction_id).join(', ')}), restores ₹${totalDrained.toLocaleString('en-IN')} to ${acc.account_id}, and re-locks device binding to ${acc.registered_device_id}.`,
+          clearingEffect: 'Restores victim account integrity in the dataset and resolves this ATO alert.',
+        },
       });
     }
   }
@@ -869,6 +985,7 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
         risk_score: 86,
         severity: 'Critical',
         primary_account_id: distinctSendersOnDevice[0],
+        device_id: dev.device_id,
         cluster_id: clusterId,
         related_account_ids: allAccs,
         related_transaction_ids: coordTxs.map((t) => t.transaction_id),
@@ -883,6 +1000,29 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
         status: 'OPEN',
         detected_at: coordTxs[coordTxs.length - 1].timestamp,
         total_flagged_amount: totalVol,
+        comparison: {
+          baselineLabel: 'Expected Accounts / Device',
+          baselineValue: '1 Customer Account',
+          observedLabel: `Accounts on ${dev.device_id}`,
+          observedValue: `${distinctSendersOnDevice.length} Accounts Synchronized`,
+          varianceLabel: 'Coordinated Burst',
+          varianceValue: `₹${totalVol.toLocaleString('en-IN')} in <2h`,
+        },
+        remediation_guide: {
+          problemLocationSummary: `Firestore /devices/${dev.device_id}, /accounts (${distinctSendersOnDevice.join(', ')}), & /transactions (${coordTxs.map((t) => t.transaction_id).join(', ')})`,
+          affectedCollections: ['/devices', '/accounts', '/transactions'],
+          anomalousFieldSummary: `Single device ${dev.device_id} (${dev.device_fingerprint}) is bound to ${distinctSendersOnDevice.length} unrelated customer accounts and executed ${coordTxs.length} synchronized transfers to ${coordTxs[0].receiver_account_id}.`,
+          requiredProofOrAction:
+            'Blacklist shared device fingerprint DEV-CBE-098, unlink coordinated accounts, and reverse synchronized transfers.',
+          steps: [
+            `Inspect /devices/${dev.device_id} linked_account_ids (${distinctSendersOnDevice.join(', ')}).`,
+            `Verify synchronized timestamps on transactions ${coordTxs.map((t) => t.transaction_id).join(', ')}.`,
+            `Blacklist ${dev.device_id}, reverse coordinated transfers, and require in-branch KYC re-verification for all ${distinctSendersOnDevice.length} accounts.`,
+          ],
+          autoCorrectionLabel: 'Blacklist Shared Device & Reverse Coordinated Transfers',
+          autoCorrectionDescription: `Reverses synchronized transfers (${coordTxs.map((t) => t.transaction_id).join(', ')}), unlinks shared device ${dev.device_id}, and flags ${distinctSendersOnDevice.join(', ')} for PENDING_REKYC.`,
+          clearingEffect: 'Dismantles the shared-device identity cluster in the dataset and resolves this alert.',
+        },
       });
     }
   }
@@ -903,7 +1043,7 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
     const reversedCount = mTxs.filter((t) => t.status === 'REVERSED').length;
     mer.reversal_rate = Number(((reversedCount / mTxs.length) * 100).toFixed(1));
 
-    const highValueMtxs = mTxs.filter((t) => t.amount >= 85000);
+    const highValueMtxs = mTxs.filter((t) => t.status === 'COMPLETED' && t.amount >= 85000);
     const flaggedPayers = new Set(
       highValueMtxs
         .map((t) => t.sender_account_id)
@@ -993,6 +1133,29 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
         status: 'OPEN',
         detected_at: highValueMtxs[highValueMtxs.length - 1].timestamp,
         total_flagged_amount: hvSum,
+        comparison: {
+          baselineLabel: 'Normal Merchant Ticket',
+          baselineValue: '₹2,500–₹18,000',
+          observedLabel: `High-Value Burst (${highValueMtxs.length} tx)`,
+          observedValue: `₹${hvSum.toLocaleString('en-IN')} (>= ₹85k/tx)`,
+          varianceLabel: 'Reversal & Off-Hour',
+          varianceValue: `${mer.reversal_rate}% rev | ${offHourCount} night tx`,
+        },
+        remediation_guide: {
+          problemLocationSummary: `Firestore /merchants/${mer.merchant_id}, /accounts/${mer.settlement_account_id}, & /transactions (${highValueMtxs.map((t) => t.transaction_id).join(', ')})`,
+          affectedCollections: ['/merchants', '/accounts', '/transactions'],
+          anomalousFieldSummary: `Merchant ${mer.merchant_id} (${mer.merchant_name}) settled ${highValueMtxs.length} high-ticket payments (>= ₹85,000) into ${mer.settlement_account_id} with ${offHourCount} midnight POS/UPI entries and ${mer.reversal_rate}% reversal rate.`,
+          requiredProofOrAction:
+            'Place merchant settlement account on hold, reverse unverified high-ticket midnight settlements, and audit POS batch receipts.',
+          steps: [
+            `Inspect merchant record /merchants/${mer.merchant_id} and settlement account ${mer.settlement_account_id}.`,
+            `Review the ${highValueMtxs.length} high-value settlement rows (${highValueMtxs.slice(0, 5).map((t) => t.transaction_id).join(', ')}...) for valid tax invoices.`,
+            `Reverse the anomalous high-ticket merchant settlements and restrict ${mer.settlement_account_id}.`,
+          ],
+          autoCorrectionLabel: 'Suspend Anomalous Merchant Batch & Hold Settlement Account',
+          autoCorrectionDescription: `Reverses the ${highValueMtxs.length} anomalous high-ticket settlement transactions into ${mer.merchant_id} and restricts settlement account ${mer.settlement_account_id}.`,
+          clearingEffect: 'Neutralizes the collusive merchant settlement spike in the dataset and resolves this alert.',
+        },
       });
     }
   }
@@ -1002,7 +1165,7 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
   // ============================================================================
   for (const tx of transactions) {
     const contribs = txContributions.get(tx.transaction_id) ?? [];
-    if (contribs.length > 0) {
+    if (contribs.length > 0 && tx.status === 'COMPLETED') {
       const combinedScore = Math.min(
         99,
         Math.round(
@@ -1024,9 +1187,9 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
         evidenceReferences: [`${tx.transaction_id} (${tx.channel} ₹${tx.amount.toLocaleString('en-IN')} at ${tx.timestamp})`],
       };
     } else {
-      // Base statistical score for normal transactions (0 - 24)
+      // Base statistical score for normal or remediated/reversed transactions (0 - 24)
       const ratioToAvg = tx.amount / Math.max(10000, tx.balance_before);
-      const baseScore = Math.min(24, Math.round(ratioToAvg * 18));
+      const baseScore = tx.status === 'REVERSED' ? 8 : Math.min(24, Math.round(ratioToAvg * 18));
       tx.risk_score = baseScore;
       tx.is_suspicious = false;
     }
@@ -1304,6 +1467,14 @@ export function buildBranchGraphPayload(
   const merchantMap = new Map(analysis.merchants.map((m) => [m.merchant_id, m]));
   const deviceMap = new Map(analysis.devices.map((d) => [d.device_id, d]));
 
+  // Map entities to their cluster_id for clean visual grouping & whole-graph problem highlighting
+  const entityClusterMap = new Map<string, string>();
+  for (const cl of analysis.clusters) {
+    for (const aId of cl.account_ids) entityClusterMap.set(aId, cl.cluster_id);
+    for (const mId of cl.merchant_ids) entityClusterMap.set(mId, cl.cluster_id);
+    for (const dId of cl.device_ids) entityClusterMap.set(dId, cl.cluster_id);
+  }
+
   const nodesMap = new Map<string, BranchGraphNode>();
   const edgesMap = new Map<string, BranchGraphEdge>();
 
@@ -1323,7 +1494,7 @@ export function buildBranchGraphPayload(
       degree: acc.connected_account_count ?? 1,
       isSuspicious: acc.risk_score >= 60,
       isBridgeNode: (acc.betweenness_score ?? 0) >= 0.75,
-      clusterId: acc.cluster_id,
+      clusterId: acc.cluster_id || entityClusterMap.get(accId),
       metadata: {
         customer_name: acc.customer_name,
         account_type: acc.account_type,
@@ -1351,6 +1522,7 @@ export function buildBranchGraphPayload(
       transactionCount: mer.transaction_count,
       degree: mer.high_risk_payer_count ?? 2,
       isSuspicious: mer.risk_score >= 60,
+      clusterId: entityClusterMap.get(merId) || entityClusterMap.get(mer.settlement_account_id),
       metadata: {
         merchant_name: mer.merchant_name,
         category: mer.category,
@@ -1376,6 +1548,7 @@ export function buildBranchGraphPayload(
       transactionCount: dev.linked_account_count,
       degree: dev.linked_account_count,
       isSuspicious: dev.risk_score >= 60,
+      clusterId: entityClusterMap.get(devId),
       metadata: {
         device_fingerprint: dev.device_fingerprint,
         os_version: dev.os_version,
@@ -1384,6 +1557,44 @@ export function buildBranchGraphPayload(
         linked_account_count: dev.linked_account_count,
       },
     });
+  };
+
+  const addDeviceLinkForTx = (tx: BankTransactionRecord) => {
+    const dev = deviceMap.get(tx.device_id);
+    const senderAcc = accountMap.get(tx.sender_account_id);
+    const isForeignDevice = senderAcc && tx.device_id !== senderAcc.registered_device_id;
+    if (!dev) return;
+    if (dev.risk_score >= 60 || (tx.is_suspicious && isForeignDevice)) {
+      ensureDeviceNode(dev.device_id);
+      ensureAccountNode(tx.sender_account_id);
+      const devEdgeId = `DEVLINK-${dev.device_id}->${tx.sender_account_id}`;
+      const existingDevEdge = edgesMap.get(devEdgeId);
+      if (existingDevEdge) {
+        if (!existingDevEdge.transactionIds.includes(tx.transaction_id)) {
+          existingDevEdge.transactionIds.push(tx.transaction_id);
+          existingDevEdge.transactionCount += 1;
+        }
+        existingDevEdge.amount += tx.amount;
+      } else {
+        edgesMap.set(devEdgeId, {
+          id: devEdgeId,
+          source: dev.device_id,
+          target: tx.sender_account_id,
+          label: isForeignDevice ? `FOREIGN DEVICE (${dev.device_id})` : `SHARED DEVICE (${dev.device_id})`,
+          edgeType: 'USES_DEVICE',
+          amount: tx.amount,
+          transactionCount: 1,
+          channel: dev.device_type,
+          timestamp: tx.timestamp,
+          riskScore: Math.max(dev.risk_score, tx.risk_score),
+          isSuspicious: true,
+          transactionIds: [tx.transaction_id],
+          flagReasons: isForeignDevice
+            ? [`Unregistered Foreign Device (${dev.ip_subnet}) replacing ${senderAcc?.registered_device_id}`]
+            : [`Shared Device Fingerprint (${dev.device_fingerprint}) across multiple accounts`],
+        });
+      }
+    }
   };
 
   const addAggregatedOrDirectEdge = (tx: BankTransactionRecord, forceIndividual: boolean = false) => {
@@ -1397,6 +1608,38 @@ export function buildBranchGraphPayload(
     ensureAccountNode(sourceId);
     if (tx.merchant_id) {
       ensureMerchantNode(tx.merchant_id);
+      // Also ensure the merchant's settlement account is present and connected in the graph
+      if (tx.receiver_account_id) {
+        ensureAccountNode(tx.receiver_account_id);
+        const settleEdgeKey = `SETTLE-${tx.merchant_id}->${tx.receiver_account_id}`;
+        const existingSettle = edgesMap.get(settleEdgeKey);
+        if (existingSettle) {
+          existingSettle.amount += tx.amount;
+          existingSettle.transactionCount += 1;
+          existingSettle.riskScore = Math.max(existingSettle.riskScore, tx.risk_score);
+          existingSettle.isSuspicious = existingSettle.isSuspicious || tx.is_suspicious;
+          if (!existingSettle.transactionIds.includes(tx.transaction_id)) {
+            existingSettle.transactionIds.push(tx.transaction_id);
+          }
+          existingSettle.label = `SETTLES ₹${(existingSettle.amount / 1000).toFixed(1)}k (${existingSettle.transactionCount} tx)`;
+        } else {
+          edgesMap.set(settleEdgeKey, {
+            id: settleEdgeKey,
+            source: tx.merchant_id,
+            target: tx.receiver_account_id,
+            label: `SETTLES ₹${(tx.amount / 1000).toFixed(1)}k`,
+            edgeType: 'SETTLEMENT_LINK',
+            amount: tx.amount,
+            transactionCount: 1,
+            channel: 'Merchant Settlement',
+            timestamp: tx.timestamp,
+            riskScore: tx.risk_score,
+            isSuspicious: tx.is_suspicious,
+            transactionIds: [tx.transaction_id],
+            flagReasons: [...tx.flag_reasons],
+          });
+        }
+      }
     } else {
       ensureAccountNode(targetId);
     }
@@ -1408,6 +1651,9 @@ export function buildBranchGraphPayload(
       existingEdge.transactionCount += 1;
       existingEdge.riskScore = Math.max(existingEdge.riskScore, tx.risk_score);
       existingEdge.isSuspicious = existingEdge.isSuspicious || tx.is_suspicious;
+      if (tx.status !== 'REVERSED') {
+        existingEdge.status = tx.status;
+      }
       if (!existingEdge.transactionIds.includes(tx.transaction_id)) {
         existingEdge.transactionIds.push(tx.transaction_id);
       }
@@ -1430,6 +1676,7 @@ export function buildBranchGraphPayload(
         timestamp: tx.timestamp,
         riskScore: tx.risk_score,
         isSuspicious: tx.is_suspicious,
+        status: tx.status,
         isSimulated: tx.is_simulated,
         transactionIds: [tx.transaction_id],
         flagReasons: [...tx.flag_reasons],
@@ -1440,39 +1687,18 @@ export function buildBranchGraphPayload(
   let highlightedPath: string[] | undefined;
 
   if (viewMode === 'suspicious_network') {
+    const alertTxIds = new Set(analysis.alerts.flatMap((a) => a.related_transaction_ids));
     const suspiciousTxs = analysis.transactions.filter((t) => {
       if (options.clusterId && options.clusterId !== 'ALL') {
         const cl = analysis.clusters.find((c) => c.cluster_id === options.clusterId);
         return cl ? cl.transaction_ids.includes(t.transaction_id) : t.is_suspicious;
       }
-      return t.is_suspicious;
+      return t.is_suspicious || alertTxIds.has(t.transaction_id);
     });
 
     for (const tx of suspiciousTxs) {
       addAggregatedOrDirectEdge(tx, false);
-      // Include high-risk shared or foreign devices in suspicious network view
-      const dev = deviceMap.get(tx.device_id);
-      if (dev && dev.risk_score >= 80) {
-        ensureDeviceNode(dev.device_id);
-        const devEdgeId = `DEVLINK-${tx.sender_account_id}-${dev.device_id}`;
-        if (!edgesMap.has(devEdgeId)) {
-          edgesMap.set(devEdgeId, {
-            id: devEdgeId,
-            source: dev.device_id,
-            target: tx.sender_account_id,
-            label: 'OPERATES',
-            edgeType: 'USES_DEVICE',
-            amount: 0,
-            transactionCount: 1,
-            channel: dev.device_type,
-            timestamp: tx.timestamp,
-            riskScore: dev.risk_score,
-            isSuspicious: true,
-            transactionIds: [tx.transaction_id],
-            flagReasons: ['High-Risk Device Telemetry Link'],
-          });
-        }
-      }
+      addDeviceLinkForTx(tx);
     }
   } else if (viewMode === 'account_investigation') {
     const focalId = options.accountId || 'ACC-CBE-0108';
@@ -1490,6 +1716,7 @@ export function buildBranchGraphPayload(
         if (!touchesFrontier) continue;
 
         addAggregatedOrDirectEdge(tx, hop === 1 && maxHops === 1);
+        addDeviceLinkForTx(tx);
         if (!visited.has(tx.sender_account_id)) {
           visited.add(tx.sender_account_id);
           nextFrontier.add(tx.sender_account_id);
@@ -1503,25 +1730,28 @@ export function buildBranchGraphPayload(
       for (const nxt of nextFrontier) frontier.add(nxt);
     }
 
-    // Also attach the focal account's registered device and any foreign devices used
+    // Also attach the focal account's registered device
     const focalAcc = accountMap.get(focalId);
     if (focalAcc) {
       ensureDeviceNode(focalAcc.registered_device_id);
-      edgesMap.set(`REGDEV-${focalId}`, {
-        id: `REGDEV-${focalId}`,
-        source: focalAcc.registered_device_id,
-        target: focalId,
-        label: 'REGISTERED_DEVICE',
-        edgeType: 'USES_DEVICE',
-        amount: 0,
-        transactionCount: 1,
-        channel: 'Device Telemetry',
-        timestamp: focalAcc.opening_date,
-        riskScore: 10,
-        isSuspicious: false,
-        transactionIds: [],
-        flagReasons: [],
-      });
+      const regEdgeId = `REGDEV-${focalId}`;
+      if (!edgesMap.has(regEdgeId)) {
+        edgesMap.set(regEdgeId, {
+          id: regEdgeId,
+          source: focalAcc.registered_device_id,
+          target: focalId,
+          label: 'REGISTERED_DEVICE',
+          edgeType: 'USES_DEVICE',
+          amount: 0,
+          transactionCount: 1,
+          channel: 'Device Telemetry',
+          timestamp: focalAcc.opening_date,
+          riskScore: 10,
+          isSuspicious: false,
+          transactionIds: [],
+          flagReasons: [],
+        });
+      }
     }
   } else if (viewMode === 'transaction_path') {
     const srcId = options.sourceAccountId || 'ACC-CBE-0101';
@@ -1570,8 +1800,8 @@ export function buildBranchGraphPayload(
       highlightedPath = foundAccs;
       for (const tx of foundTxs) {
         addAggregatedOrDirectEdge(tx, true);
+        addDeviceLinkForTx(tx);
       }
-      // Also include other suspicious edges incident to nodes along the path for context
       for (const tx of analysis.transactions) {
         if (
           tx.is_suspicious &&
@@ -1581,7 +1811,6 @@ export function buildBranchGraphPayload(
         }
       }
     } else {
-      // Fallback: show all outgoing from srcId and incoming to dstId
       ensureAccountNode(srcId);
       ensureAccountNode(dstId);
       for (const tx of analysis.transactions) {
@@ -1597,18 +1826,42 @@ export function buildBranchGraphPayload(
     }
   } else {
     // View A: branch_overview
-    // Show all suspicious transactions + top-value normal commercial corridors so the branch topology is crisp and readable
-    const suspiciousTxs = analysis.transactions.filter((t) => t.is_suspicious);
+    // 1. Include all transactions belonging to any detected Fraud Alert or Suspicious Cluster (plus device & merchant settlement links)
+    const alertTxIds = new Set(analysis.alerts.flatMap((a) => a.related_transaction_ids));
+    const suspiciousTxs = analysis.transactions.filter(
+      (t) => t.is_suspicious || alertTxIds.has(t.transaction_id)
+    );
     for (const tx of suspiciousTxs) {
       addAggregatedOrDirectEdge(tx, false);
+      addDeviceLinkForTx(tx);
     }
 
-    const topNormalTxs = [...analysis.transactions]
-      .filter((t) => !t.is_suspicious && t.amount >= 42000)
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 65);
+    // 2. Include the Legitimate Multi-Week Textile Supply-Chain Cycle (ACC-CBE-0890 -> 0891 -> 0892 -> 0890)
+    // so the whole-branch graph shows both suspicious clusters and verified legitimate trade activity
+    const legitTradeAccs = new Set(['ACC-CBE-0890', 'ACC-CBE-0891', 'ACC-CBE-0892']);
+    for (const tx of analysis.transactions) {
+      if (
+        legitTradeAccs.has(tx.sender_account_id) &&
+        legitTradeAccs.has(tx.receiver_account_id)
+      ) {
+        addAggregatedOrDirectEdge(tx, false);
+      }
+    }
 
-    for (const tx of topNormalTxs) {
+    // 3. Include connected normal commercial transactions directly incident to existing graph nodes
+    // (avoids creating 60 disconnected 2-node floating islands that scatter the layout)
+    const activeNodeIds = new Set(nodesMap.keys());
+    const connectedNormalTxs = [...analysis.transactions]
+      .filter(
+        (t) =>
+          !t.is_suspicious &&
+          t.amount >= 25000 &&
+          (activeNodeIds.has(t.sender_account_id) || activeNodeIds.has(t.receiver_account_id))
+      )
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 22);
+
+    for (const tx of connectedNormalTxs) {
       addAggregatedOrDirectEdge(tx, false);
     }
   }
@@ -1628,7 +1881,6 @@ export function buildBranchGraphPayload(
     const allowedNodeIds = new Set(
       finalNodes.filter((n) => n.riskScore >= minScore).map((n) => n.id)
     );
-    // Keep endpoints of edges touching allowed nodes
     finalEdges = finalEdges.filter(
       (e) => allowedNodeIds.has(e.source) || allowedNodeIds.has(e.target) || e.riskScore >= minScore
     );

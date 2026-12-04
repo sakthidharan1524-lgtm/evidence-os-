@@ -1,8 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
-  FileCheck2,
-  FileUp,
   GitBranch,
   Network,
   PanelRightClose,
@@ -137,22 +135,22 @@ export function OverviewPage() {
                   Financial Data Overview
                 </h2>
                 <p className="text-[11px] text-[#64746B] mt-0.5">
-                  Ingested source documents &amp; OCR record verification status
+                  Source documents &amp; structured record verification status
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setActivePage('document-verification')}
+                onClick={() => setActivePage('evidence-network')}
                 className="text-xs font-semibold text-[#176B45] hover:text-[#104B32] inline-flex items-center gap-1 shrink-0"
               >
-                <span>Verify Docs</span>
+                <span>Evidence Graph</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 text-xs">
               <div className="p-2.5 rounded-lg bg-[#F7FAF8] border border-[#DCE7DF]">
-                <div className="text-[11px] text-[#64746B]">Ingested Documents</div>
+                <div className="text-[11px] text-[#64746B]">Source Documents</div>
                 <div className="font-mono-num text-sm font-bold text-[#17231E] mt-0.5">
                   {documents.length}
                 </div>
@@ -161,7 +159,7 @@ export function OverviewPage() {
                 </div>
               </div>
               <div className="p-2.5 rounded-lg bg-[#F7FAF8] border border-[#DCE7DF]">
-                <div className="text-[11px] text-[#64746B]">Extracted OCR Records</div>
+                <div className="text-[11px] text-[#64746B]">Extracted Records</div>
                 <div className="font-mono-num text-sm font-bold text-[#17231E] mt-0.5">
                   {overviewMetrics.totalRecords}
                 </div>
@@ -189,24 +187,6 @@ export function OverviewPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setActivePage('document-upload')}
-                className="flex-1 h-8 px-3 rounded-lg bg-[#F0F5F1] hover:bg-[#DDEFE3] text-[#104B32] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <FileUp className="w-3.5 h-3.5" />
-                <span>Upload Evidence</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePage('document-verification')}
-                className="flex-1 h-8 px-3 rounded-lg border border-[#DCE7DF] bg-white hover:bg-[#F7FAF8] text-[#17231E] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <FileCheck2 className="w-3.5 h-3.5 text-[#176B45]" />
-                <span>Inspect OCR</span>
-              </button>
-            </div>
           </section>
 
           {/* PANEL 3 — TRANSACTION ACTIVITY & ENTITY RELATIONSHIPS */}

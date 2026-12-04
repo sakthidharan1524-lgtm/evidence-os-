@@ -1,7 +1,5 @@
 import 'dotenv/config';
-import crypto from 'crypto';
 import express from 'express';
-import multer from 'multer';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import {
@@ -11,29 +9,19 @@ import {
   KAVERI_FINDINGS,
   KAVERI_TRANSACTION_EDGES,
 } from './src/data/kaveriDemoData';
-import {
-  normalizeDocumentCategory,
-  suggestMsmeClassification,
-} from './src/data/msmeDocumentTaxonomy';
+import { suggestMsmeClassification } from './src/data/msmeDocumentTaxonomy';
 import { EvidenceDocumentItem } from './src/types/evidenceos';
 import { buildEvidenceGraphFromDocuments } from './src/utils/evidenceGraphBuilder';
 import { detectDirectedCycles } from './src/utils/financialEngines';
 import {
-  extractDocumentWithGemini,
   OCR_LITE_MODEL,
   REASONING_MODEL,
-  recheckDocumentWithGemini,
   runInvestigatorAgent,
 } from './server/services/geminiService';
 import {
-  addWorkspaceDocument,
-  findDuplicateByHash,
-  getRawDocumentBuffer,
   getWorkspaceDocuments,
   getWorkspaceGraph,
   removeWorkspaceDocument,
-  replaceWorkspaceDocument,
-  saveRawDocumentBuffer,
   updateWorkspaceDocumentClassification,
 } from './server/services/documentStore';
 import {
@@ -42,17 +30,12 @@ import {
 } from './server/services/multiAgent/orchestrator';
 import { getMultiAgentRunById, listMultiAgentRuns } from './server/services/multiAgent/runStore';
 import {
-  MAX_UPLOAD_BYTES,
   resolveWorkspaceScope,
   RETENTION_POLICY_DAYS,
-  validateUploadedFileIntegrity,
 } from './server/services/privacy/privacyPolicy';
 import {
   assertWorkspaceAccess,
-  buildDocumentPrivacyMetadata,
-  detectProhibitedWhatsAppPayload,
   extractActorContext,
-  scanAndMinimizePersonalData,
 } from './server/services/privacy/privacyLayer';
 import {
   applyLegacyRecordDisposition,
@@ -64,6 +47,7 @@ import {
 } from './server/services/privacy/legacyMigrationStore';
 import {
   addNoteToInvestigationCase,
+  correctDatasetRecord,
   createInvestigationCase,
   ensureBranchInitialized,
   getAccountInvestigationDetail,
@@ -71,6 +55,7 @@ import {
   getBranchEvaluationReport,
   getBranchGraph,
   queryBranchInvestigationCopilot,
+  remediateAlertInDataset,
   rerunBranchFraudDetection,
   resetBranchSimulation,
   seedOrResetBranchDataset,
@@ -84,11 +69,6 @@ const PORT = 3000;
 const PYTHON_BACKEND_URL = (process.env.PYTHON_BACKEND_URL || '').trim();
 const BACKEND_SERVICE_TOKEN = (process.env.BACKEND_SERVICE_TOKEN || '').trim();
 const DEMO_MODE = process.env.DEMO_MODE !== 'false';
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_UPLOAD_BYTES },
-});
 
 /**
  * Optional proxy helper: forwards to external Python FastAPI backend if PYTHON_BACKEND_URL is configured.
@@ -132,11 +112,9 @@ async function startServer() {
       pythonBackendReachable: Boolean(pyCheck && pyCheck.status === 200),
       privacyLayerEnabled: true,
       whatsappDecommissioned: true,
-      paddleOcrEnabled: process.env.ENABLE_PADDLE_OCR === 'true',
       geminiModel: OCR_LITE_MODEL,
       geminiReasoningModel: REASONING_MODEL,
       retentionPolicyDays: getRetentionPolicy().defaultRetentionDays || RETENTION_POLICY_DAYS,
-      allowedUploadFormats: ['PDF', 'JPG', 'JPEG', 'PNG'],
       timestamp: new Date().toISOString(),
     });
   };
@@ -243,476 +221,7 @@ async function startServer() {
     return res.json({ businessId: scope.businessId, document: found });
   });
 
-  /**
-   * Shared upload processor: validates magic bytes / corruption, detects SHA-256 duplicates,
-   * runs category-aware Gemini extraction, stores in workspace-isolated store, and rebuilds graph.
-   */
-  const processUploadedBuffer = async (params: {
-    req: express.Request;
-    fileBuffer: Buffer;
-    originalName: string;
-    mimeType: string;
-    category?: string;
-    subcategory?: string;
-    autoClassify?: boolean;
-    replaceDocumentId?: string;
-    allowDuplicate?: boolean;
-  }) => {
-    const scope = resolveWorkspaceScope(params.req);
-    const actor = extractActorContext(params.req.headers as Record<string, unknown>, scope.businessId);
-    const access = assertWorkspaceAccess(actor, scope.businessId, 'upload');
-    if (!access.allowed) {
-      const err: any = new Error(access.error);
-      err.statusCode = access.status;
-      throw err;
-    }
-
-    const whatsappCheck = detectProhibitedWhatsAppPayload({
-      fileName: params.originalName,
-      category: params.category,
-      subcategory: params.subcategory,
-    });
-    if (whatsappCheck.prohibited) {
-      const err: any = new Error(whatsappCheck.reason || 'WhatsApp and personal chat uploads are not permitted.');
-      err.statusCode = 403;
-      throw err;
-    }
-
-    // 1. Validate format and detect corrupted/empty/truncated files before OCR
-    const integrity = validateUploadedFileIntegrity(
-      params.fileBuffer,
-      params.originalName,
-      params.mimeType
-    );
-    if (!integrity.valid) {
-      const err: any = new Error(integrity.reason || 'File failed integrity validation.');
-      err.statusCode = 422;
-      err.isCorruptedOrUnreadable = Boolean(integrity.isCorruptedOrUnreadable);
-      throw err;
-    }
-
-    const detectedMime = integrity.detectedMimeType || params.mimeType || 'application/pdf';
-    const sha256Short = crypto
-      .createHash('sha256')
-      .update(params.fileBuffer)
-      .digest('hex')
-      .slice(0, 12);
-
-    // 2. Duplicate detection within the isolated workspace
-    const existingDuplicate = findDuplicateByHash(
-      scope.scopeKey,
-      scope.businessId,
-      sha256Short,
-      params.replaceDocumentId
-    );
-
-    const filenameHint = suggestMsmeClassification(params.originalName);
-    const userSelectedCategory = params.category
-      ? normalizeDocumentCategory(params.category)
-      : filenameHint.category;
-    const documentId =
-      params.replaceDocumentId || `DOC-${Date.now().toString(36).toUpperCase()}`;
-
-    // 3. Multimodal Gemini OCR & MSME Category Extraction
-    const extraction = await extractDocumentWithGemini({
-      documentId,
-      fileName: params.originalName,
-      category: userSelectedCategory,
-      subcategory: params.subcategory || filenameHint.subcategory,
-      mimeType: detectedMime,
-      fileBuffer: params.fileBuffer,
-    });
-
-    const useAiMatch = Boolean(params.autoClassify) && extraction.isFinancialDocument;
-    const finalCategory = useAiMatch
-      ? extraction.suggestedCategory
-      : params.category
-        ? normalizeDocumentCategory(params.category)
-        : extraction.suggestedCategory;
-    const finalSubcategory = useAiMatch
-      ? extraction.suggestedSubcategory || params.subcategory?.trim() || filenameHint.subcategory
-      : params.subcategory?.trim() || extraction.suggestedSubcategory || filenameHint.subcategory;
-
-    const policy = getRetentionPolicy();
-    const piiScan = scanAndMinimizePersonalData(
-      `${extraction.summary}\n${extraction.extractedText}`,
-      { applyRedaction: policy.autoRedactPersonalIdentifiers }
-    );
-    const privacyMetadata = {
-      ...buildDocumentPrivacyMetadata({
-        authorizedBy: actor.userId,
-        processingPurpose: String(
-          params.req.body?.processingPurpose ||
-            'MSME credit underwriting & financial evidence verification'
-        ).slice(0, 240),
-        containsThirdPartyPiiDeclared:
-          params.req.body?.containsThirdPartyPii === true ||
-          params.req.body?.containsThirdPartyPii === 'true',
-        scanResult: piiScan,
-        retentionPolicyDays:
-          Number(params.req.body?.retentionPolicyDays) || policy.defaultRetentionDays,
-        applyRedaction: policy.autoRedactPersonalIdentifiers,
-      }),
-      authorizedChannel: 'direct_lender_portal' as const,
-      piiRedacted: true,
-    };
-
-    const newDoc: EvidenceDocumentItem = {
-      id: documentId,
-      businessId: scope.businessId,
-      fileName: params.originalName,
-      category: finalCategory,
-      subcategory: finalSubcategory,
-      suggestedCategory: extraction.suggestedCategory,
-      suggestedSubcategory: extraction.suggestedSubcategory,
-      classificationConfidence: extraction.classificationConfidence,
-      classificationOverridden: Boolean(
-        params.category && normalizeDocumentCategory(params.category) !== extraction.suggestedCategory
-      ),
-      uploadDate: new Date().toISOString(),
-      fileSize: params.fileBuffer.length,
-      mimeType: detectedMime,
-      uploadStatus: 'uploaded',
-      ocrStatus: extraction.isFinancialDocument ? 'completed' : 'failed',
-      verificationStatus: extraction.verificationStatus,
-      language: extraction.language,
-      pageCount: extraction.pageCount,
-      sha256Short,
-      isDuplicate: Boolean(existingDuplicate),
-      duplicateOfDocumentId: existingDuplicate?.id,
-      isCorruptedOrUnreadable: false,
-      reportingPeriod: extraction.reportingPeriod,
-      extractedSummary: extraction.summary,
-      previewText: extraction.extractedText,
-      isDemo: false,
-      records: extraction.records,
-      structuredExtraction: extraction.structuredExtraction,
-      completenessChecks: [
-        {
-          field: 'File Integrity & Format',
-          required: true,
-          present: true,
-          valuePreview: detectedMime,
-        },
-        {
-          field: 'MSME Category Match',
-          required: true,
-          present: extraction.isFinancialDocument,
-          valuePreview: extraction.isFinancialDocument
-            ? `${finalSubcategory} (${extraction.classificationConfidence}%)`
-            : 'Not a supported lending document',
-        },
-        {
-          field: 'Structured Records Extracted',
-          required: true,
-          present: extraction.records.length > 0,
-          valuePreview: `${extraction.records.length} record(s)`,
-        },
-        {
-          field: 'Billing Entity / Document Header',
-          required: false,
-          present: Boolean(
-            extraction.ocrReport?.issuerBusinessName || extraction.ocrReport?.billedToName
-          ),
-          valuePreview:
-            extraction.ocrReport?.issuerBusinessName ||
-            extraction.ocrReport?.billedToName ||
-            'Not printed on header',
-        },
-      ],
-      internalConsistencyNotes: [
-        ...extraction.consistencyNotes,
-        ...(existingDuplicate
-          ? [
-              `Duplicate file detected: matches SHA-256 fingerprint of ${existingDuplicate.id} (${existingDuplicate.fileName}).`,
-            ]
-          : []),
-      ],
-      authenticityReport: extraction.authenticityReport,
-      ocrReport: extraction.ocrReport,
-      privacyMetadata,
-    };
-
-    saveRawDocumentBuffer(
-      scope.scopeKey,
-      scope.businessId,
-      documentId,
-      params.fileBuffer,
-      detectedMime,
-      params.originalName
-    );
-
-    const mutation = params.replaceDocumentId
-      ? replaceWorkspaceDocument(scope.scopeKey, scope.businessId, params.replaceDocumentId, newDoc) ||
-        addWorkspaceDocument(scope.scopeKey, scope.businessId, newDoc)
-      : addWorkspaceDocument(scope.scopeKey, scope.businessId, newDoc);
-
-    return {
-      documentId,
-      sha256Short,
-      isDuplicate: Boolean(existingDuplicate),
-      duplicateOfDocumentId: existingDuplicate?.id || null,
-      duplicateOfFileName: existingDuplicate?.fileName || null,
-      isFinancialDocument: extraction.isFinancialDocument,
-      suggestedCategory: extraction.suggestedCategory,
-      suggestedSubcategory: extraction.suggestedSubcategory,
-      classificationConfidence: extraction.classificationConfidence,
-      reportingPeriod: extraction.reportingPeriod,
-      ocrStatus: newDoc.ocrStatus,
-      verificationStatus: extraction.verificationStatus,
-      language: extraction.language,
-      pageCount: extraction.pageCount,
-      modelUsed: extraction.modelUsed,
-      summary: extraction.summary,
-      extractedText: extraction.extractedText,
-      consistencyNotes: newDoc.internalConsistencyNotes,
-      records: extraction.records,
-      structuredExtraction: extraction.structuredExtraction,
-      authenticityReport: extraction.authenticityReport,
-      ocrReport: extraction.ocrReport,
-      privacyMetadata,
-      document: mutation.document,
-      graphSummary: mutation.graph.stats,
-    };
-  };
-
-  // Standard Multipart Document Upload (PDF, JPG, JPEG, PNG)
-  app.post('/api/v1/documents/upload', (req, res) => {
-    upload.single('file')(req, res, async (multerErr: any) => {
-      if (multerErr) {
-        const status = multerErr.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
-        return res.status(status).json({
-          error:
-            multerErr.code === 'LIMIT_FILE_SIZE'
-              ? 'File exceeds 20 MB server limit. Please compress or use a smaller file.'
-              : multerErr.message || 'Invalid multipart upload request.',
-        });
-      }
-      try {
-        const file = req.file;
-        if (!file) {
-          return res.status(400).json({ error: 'No file attached to upload request.' });
-        }
-        const payload = await processUploadedBuffer({
-          req,
-          fileBuffer: file.buffer,
-          originalName: file.originalname,
-          mimeType: file.mimetype || 'application/octet-stream',
-          category: typeof req.body?.category === 'string' ? req.body.category : undefined,
-          subcategory: typeof req.body?.subcategory === 'string' ? req.body.subcategory : undefined,
-          autoClassify: req.body?.autoClassify === 'true' || req.body?.autoClassify === true,
-        });
-        return res.json(payload);
-      } catch (err: any) {
-        const status = Number(err?.statusCode) || 500;
-        return res.status(status).json({
-          error: err instanceof Error ? err.message : 'Document extraction failed.',
-          isCorruptedOrUnreadable: Boolean(err?.isCorruptedOrUnreadable),
-        });
-      }
-    });
-  });
-
-  // Base64 JSON upload endpoint (reliable through proxies & multi-file batch queue)
-  app.post('/api/v1/documents/upload-base64', async (req, res) => {
-    try {
-      const {
-        fileName,
-        mimeType,
-        category,
-        subcategory,
-        autoClassify,
-        fileBase64,
-        replaceDocumentId,
-      } = req.body || {};
-      if (!fileBase64 || typeof fileBase64 !== 'string') {
-        return res.status(400).json({ error: 'Missing base64 file content.' });
-      }
-      const cleanBase64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
-      const fileBuffer = Buffer.from(cleanBase64, 'base64');
-      const payload = await processUploadedBuffer({
-        req,
-        fileBuffer,
-        originalName: String(fileName || 'uploaded-document.pdf'),
-        mimeType: String(mimeType || 'application/pdf'),
-        category: typeof category === 'string' ? category : undefined,
-        subcategory: typeof subcategory === 'string' ? subcategory : undefined,
-        autoClassify: Boolean(autoClassify),
-        replaceDocumentId: typeof replaceDocumentId === 'string' ? replaceDocumentId : undefined,
-      });
-      return res.json(payload);
-    } catch (err: any) {
-      const status = Number(err?.statusCode) || 500;
-      return res.status(status).json({
-        error: err instanceof Error ? err.message : 'Document extraction failed.',
-        isCorruptedOrUnreadable: Boolean(err?.isCorruptedOrUnreadable),
-      });
-    }
-  });
-
-  // 1-Click Re-Run Two-Pass Full OCR & Rebuild Evidence Graph for an existing document
-  app.post('/api/v1/documents/:documentId/reextract', async (req, res) => {
-    try {
-      const scope = resolveWorkspaceScope(req);
-      const actor = extractActorContext(req.headers as Record<string, unknown>, scope.businessId);
-      const access = assertWorkspaceAccess(actor, scope.businessId, 'upload');
-      if (!access.allowed) return res.status(access.status).json({ error: access.error });
-
-      const docId = String(req.params.documentId || '').trim();
-      const existingDocs = getWorkspaceDocuments(scope.scopeKey, scope.businessId);
-      const existing = existingDocs.find((d) => d.id === docId);
-
-      const cachedRaw = getRawDocumentBuffer(scope.scopeKey, scope.businessId, docId);
-      let fileBuffer: Buffer | undefined = cachedRaw?.buffer;
-      let mimeType =
-        cachedRaw?.mimeType ||
-        existing?.mimeType ||
-        (typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'application/pdf');
-      const fileName =
-        cachedRaw?.fileName ||
-        existing?.fileName ||
-        (typeof req.body?.fileName === 'string' ? req.body.fileName : `${docId}.pdf`);
-
-      // Allow client-supplied previewDataUrl if server restarted since initial upload
-      if (!fileBuffer && typeof req.body?.fileDataUrl === 'string' && req.body.fileDataUrl.startsWith('data:')) {
-        const match = req.body.fileDataUrl.match(/^data:([^;]+);base64,(.+)$/);
-        if (match) {
-          mimeType = match[1];
-          fileBuffer = Buffer.from(match[2], 'base64');
-        }
-      }
-
-      const fallbackText =
-        typeof req.body?.textContent === 'string' && req.body.textContent.trim()
-          ? req.body.textContent.trim()
-          : existing?.originalRawText || existing?.previewText || existing?.extractedSummary;
-
-      if (!fileBuffer && !fallbackText) {
-        return res.status(400).json({
-          error:
-            'Original file binary is no longer cached in server memory. Please use Replace Document to re-upload the original file for full OCR.',
-        });
-      }
-
-      const category =
-        (typeof req.body?.category === 'string' && req.body.category) ||
-        existing?.category ||
-        'transaction_documents';
-      const subcategory =
-        (typeof req.body?.subcategory === 'string' && req.body.subcategory) ||
-        existing?.subcategory;
-
-      const extraction = await extractDocumentWithGemini({
-        documentId: docId,
-        fileName,
-        category,
-        subcategory,
-        mimeType,
-        fileBuffer,
-        textContent: fileBuffer ? undefined : fallbackText,
-      });
-
-      const updatedDoc: EvidenceDocumentItem = {
-        ...(existing || {
-          id: docId,
-          businessId: scope.businessId,
-          fileName,
-          category: extraction.suggestedCategory,
-          subcategory: extraction.suggestedSubcategory,
-          uploadDate: new Date().toISOString(),
-          fileSize: fileBuffer?.length || 0,
-          mimeType,
-          uploadStatus: 'uploaded' as const,
-          ocrStatus: 'completed' as const,
-          verificationStatus: extraction.verificationStatus,
-          language: extraction.language,
-          pageCount: extraction.pageCount,
-          sha256Short: 'reextracted',
-          isDemo: false,
-          extractedSummary: extraction.summary,
-          previewText: extraction.extractedText,
-          records: extraction.records,
-          completenessChecks: [],
-          internalConsistencyNotes: extraction.consistencyNotes,
-        }),
-        category: existing?.classificationOverridden
-          ? existing.category
-          : extraction.suggestedCategory,
-        subcategory: existing?.classificationOverridden
-          ? existing.subcategory
-          : extraction.suggestedSubcategory,
-        suggestedCategory: extraction.suggestedCategory,
-        suggestedSubcategory: extraction.suggestedSubcategory,
-        classificationConfidence: extraction.classificationConfidence,
-        reportingPeriod: extraction.reportingPeriod || existing?.reportingPeriod,
-        ocrStatus: extraction.isFinancialDocument ? 'completed' : 'failed',
-        verificationStatus: extraction.verificationStatus,
-        language: extraction.language,
-        pageCount: extraction.pageCount,
-        extractedSummary: extraction.summary,
-        previewText: extraction.extractedText,
-        records: extraction.records,
-        structuredExtraction: extraction.structuredExtraction,
-        authenticityReport: extraction.authenticityReport,
-        ocrReport: extraction.ocrReport,
-        internalConsistencyNotes: extraction.consistencyNotes,
-        completenessChecks: [
-          {
-            field: 'File Integrity & Format',
-            required: true,
-            present: true,
-            valuePreview: mimeType,
-          },
-          {
-            field: 'MSME Category Match',
-            required: true,
-            present: extraction.isFinancialDocument,
-            valuePreview: extraction.isFinancialDocument
-              ? `${extraction.suggestedSubcategory} (${extraction.classificationConfidence}%)`
-              : 'Not a supported lending document',
-          },
-          {
-            field: 'Structured Records Extracted',
-            required: true,
-            present: extraction.records.length > 0,
-            valuePreview: `${extraction.records.length} record(s)`,
-          },
-          {
-            field: 'Billing Entity / Document Header',
-            required: false,
-            present: Boolean(
-              extraction.ocrReport?.issuerBusinessName || extraction.ocrReport?.billedToName
-            ),
-            valuePreview:
-              extraction.ocrReport?.issuerBusinessName ||
-              extraction.ocrReport?.billedToName ||
-              'Not printed on header',
-          },
-        ],
-      };
-
-      const mutation =
-        replaceWorkspaceDocument(scope.scopeKey, scope.businessId, docId, updatedDoc) ||
-        addWorkspaceDocument(scope.scopeKey, scope.businessId, updatedDoc);
-
-      return res.json({
-        documentId: docId,
-        modelUsed: extraction.modelUsed,
-        pageCount: extraction.pageCount,
-        recordsCount: extraction.records.length,
-        ocrReport: extraction.ocrReport,
-        document: mutation.document,
-        graphSummary: mutation.graph.stats,
-      });
-    } catch (err: any) {
-      const status = Number(err?.statusCode) || 500;
-      return res.status(status).json({
-        error: err instanceof Error ? err.message : 'Two-pass OCR re-extraction failed.',
-      });
-    }
-  });
-
-  // Allow user to correct document classification post-upload and rebuild evidence graph
+  // Allow user to correct document classification and rebuild evidence graph
   app.patch('/api/v1/documents/:documentId/classification', (req, res) => {
     const scope = resolveWorkspaceScope(req);
     const actor = extractActorContext(req.headers as Record<string, unknown>, scope.businessId);
@@ -739,34 +248,6 @@ async function startServer() {
     });
   });
 
-  // Authorized document replacement (base64 JSON)
-  app.put('/api/v1/documents/:documentId/replace', async (req, res) => {
-    try {
-      const { fileName, mimeType, category, subcategory, fileBase64 } = req.body || {};
-      if (!fileBase64 || typeof fileBase64 !== 'string') {
-        return res.status(400).json({ error: 'Missing replacement base64 file content.' });
-      }
-      const cleanBase64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
-      const fileBuffer = Buffer.from(cleanBase64, 'base64');
-      const payload = await processUploadedBuffer({
-        req,
-        fileBuffer,
-        originalName: String(fileName || 'replacement-document.pdf'),
-        mimeType: String(mimeType || 'application/pdf'),
-        category: typeof category === 'string' ? category : undefined,
-        subcategory: typeof subcategory === 'string' ? subcategory : undefined,
-        replaceDocumentId: String(req.params.documentId),
-      });
-      return res.json(payload);
-    } catch (err: any) {
-      const status = Number(err?.statusCode) || 500;
-      return res.status(status).json({
-        error: err instanceof Error ? err.message : 'Document replacement failed.',
-        isCorruptedOrUnreadable: Boolean(err?.isCorruptedOrUnreadable),
-      });
-    }
-  });
-
   // Authorized document removal + dynamic graph rebuild
   app.delete('/api/v1/documents/:documentId', (req, res) => {
     const scope = resolveWorkspaceScope(req);
@@ -786,59 +267,6 @@ async function startServer() {
       documentId: docId,
       graphSummary: result.graph.stats,
     });
-  });
-
-  // OCR Re-extraction Endpoint
-  app.post('/api/v1/ocr/extract', async (req, res) => {
-    try {
-      const { documentId, fileName, category, textContent } = req.body || {};
-      const extraction = await extractDocumentWithGemini({
-        documentId: String(documentId || 'DOC-ADHOC'),
-        fileName: String(fileName || 'document.pdf'),
-        category: normalizeDocumentCategory(category),
-        mimeType: 'text/plain',
-        textContent: String(textContent || ''),
-      });
-      return res.json(extraction);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'OCR extraction failed.';
-      return res.status(500).json({ error: message });
-    }
-  });
-
-  // Independent Gemini Authenticity & Field-Match Recheck Endpoint (Free-tier Gemini)
-  app.post('/api/v1/ocr/recheck', async (req, res) => {
-    try {
-      const {
-        documentId,
-        fileName,
-        category,
-        isDemo,
-        textContent,
-        imageDataUrl,
-        existingRecords,
-      } = req.body || {};
-      const hasText = Boolean(textContent && String(textContent).trim());
-      const hasImage = Boolean(imageDataUrl && String(imageDataUrl).startsWith('data:image/'));
-      if (!hasText && !hasImage) {
-        return res.status(400).json({
-          error: 'Document text or image content is required to run Gemini authenticity and match recheck.',
-        });
-      }
-      const report = await recheckDocumentWithGemini({
-        documentId: String(documentId || 'DOC-ADHOC'),
-        fileName: String(fileName || 'document.pdf'),
-        category: normalizeDocumentCategory(category),
-        isDemo: Boolean(isDemo),
-        textContent: String(textContent || ''),
-        imageDataUrl: hasImage ? String(imageDataUrl) : undefined,
-        existingRecords: Array.isArray(existingRecords) ? existingRecords : [],
-      });
-      return res.json({ report });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Gemini document recheck failed.';
-      return res.status(500).json({ error: message });
-    }
   });
 
   // Verification Findings
@@ -1281,6 +709,58 @@ async function startServer() {
     const updated = updateFraudAlertStatus(String(req.params.alertId || ''), status);
     if (!updated) return res.status(404).json({ error: 'Alert not found.' });
     return res.json({ alert: updated });
+  });
+
+  // 10b. Remediate Alert Problem in Dataset (Reverses anomalous txns, restricts mule/settlement accounts, restores ATO victim balance, re-runs graph)
+  app.post('/api/v1/branch/alerts/:alertId/remediate', (req, res) => {
+    const alertId = String(req.params.alertId || '').trim();
+    const analystNote =
+      typeof req.body?.analystNote === 'string' ? req.body.analystNote : undefined;
+    const result = remediateAlertInDataset({ alertId, analystNote });
+    if (!result) {
+      return res.status(404).json({ error: 'Alert not found in branch dataset.' });
+    }
+    const overview = getBranchDashboardOverview();
+    return res.json({
+      alert: result.alert,
+      actionsApplied: result.actionsApplied,
+      message: `Remediated ${alertId} in branch dataset: ${result.actionsApplied.join('; ')}`,
+      ...overview,
+      cases: result.state.cases,
+    });
+  });
+
+  // 10c. Direct Dataset Record Correction (Edit transaction status/amount/device, account status/KYC/device, or merchant controls & recompute graph)
+  app.post('/api/v1/branch/dataset/correct', (req, res) => {
+    const entityType = req.body?.entityType;
+    const entityId = String(req.body?.entityId || '').trim();
+    const updates = req.body?.updates || {};
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+
+    if (!['transaction', 'account', 'merchant'].includes(entityType) || !entityId) {
+      return res
+        .status(400)
+        .json({ error: 'Valid entityType (transaction | account | merchant) and entityId are required.' });
+    }
+
+    const result = correctDatasetRecord({
+      entityType,
+      entityId,
+      updates,
+      reason,
+    });
+
+    if (!result) {
+      return res.status(404).json({ error: `Record ${entityId} (${entityType}) not found.` });
+    }
+
+    const overview = getBranchDashboardOverview();
+    return res.json({
+      updatedEntity: result.updatedEntity,
+      message: result.summary,
+      ...overview,
+      cases: result.state.cases,
+    });
   });
 
   // 11. Investigation Case Management

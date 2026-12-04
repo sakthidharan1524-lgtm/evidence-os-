@@ -52,6 +52,7 @@ interface BranchRuntimeState {
   cases: InvestigationCaseRecord[];
   activeSimulation: SimulationRunResult | null;
   simulationHistory: SimulationRunResult[];
+  remediatedAlerts: Record<string, FraudAlertRecord>;
 }
 
 let branchState: BranchRuntimeState | null = null;
@@ -237,6 +238,7 @@ export function seedOrResetBranchDataset(params?: {
     cases,
     activeSimulation: null,
     simulationHistory: [],
+    remediatedAlerts: {},
   };
 
   return {
@@ -248,7 +250,12 @@ export function seedOrResetBranchDataset(params?: {
 
 export function rerunBranchFraudDetection(): BranchRuntimeState {
   const state = ensureBranchInitialized();
-  state.analysis = runFraudDetectionEngine({
+  const prevStatusById = new Map<string, FraudAlertRecord>();
+  for (const al of state.analysis.alerts) {
+    prevStatusById.set(al.alert_id, al);
+  }
+
+  const nextAnalysis = runFraudDetectionEngine({
     branch: state.rawDataset.branch,
     accounts: state.rawDataset.accounts,
     merchants: state.rawDataset.merchants,
@@ -256,9 +263,251 @@ export function rerunBranchFraudDetection(): BranchRuntimeState {
     beneficiaries: state.rawDataset.beneficiaries,
     transactions: state.rawDataset.transactions,
   });
+
+  // Preserve custom statuses or merge remediated alerts so fixed problems stay visible in the "Cleared / Fixed" filter
+  const mergedAlerts: FraudAlertRecord[] = [];
+  const seenIds = new Set<string>();
+
+  for (const al of nextAnalysis.alerts) {
+    const remediated = state.remediatedAlerts[al.alert_id];
+    if (remediated) {
+      mergedAlerts.push(remediated);
+      seenIds.add(al.alert_id);
+      continue;
+    }
+    const prev = prevStatusById.get(al.alert_id);
+    if (prev && prev.status !== 'OPEN') {
+      al.status = prev.status;
+      al.resolution_note = prev.resolution_note;
+      al.remediated_at = prev.remediated_at;
+      al.remediation_actions_applied = prev.remediation_actions_applied;
+    }
+    mergedAlerts.push(al);
+    seenIds.add(al.alert_id);
+  }
+
+  for (const [remId, remAlert] of Object.entries(state.remediatedAlerts)) {
+    if (!seenIds.has(remId)) {
+      mergedAlerts.push(remAlert);
+      seenIds.add(remId);
+    }
+  }
+
+  nextAnalysis.alerts = mergedAlerts;
+  state.analysis = nextAnalysis;
   state.lastDetectionRunAt = new Date().toISOString();
   state.firestoreCollectionCounts.fraud_alerts = state.analysis.alerts.length;
   return state;
+}
+
+/**
+ * Applies deterministic dataset remediation for a specific fraud alert / graph problem:
+ * 1. Reverses the anomalous transactions in the branch dataset (`status = 'REVERSED'`).
+ * 2. Applies category-specific account/device/balance corrections in `state.rawDataset`.
+ * 3. Marks the alert as `RESOLVED` with audit notes and applied actions.
+ * 4. Re-runs the deterministic fraud detection & graph engine so risk scores and graph edges update live.
+ */
+export function remediateAlertInDataset(params: {
+  alertId: string;
+  analystNote?: string;
+}): {
+  alert: FraudAlertRecord;
+  actionsApplied: string[];
+  state: BranchRuntimeState;
+} | null {
+  const state = ensureBranchInitialized();
+  const targetAlert =
+    state.analysis.alerts.find((a) => a.alert_id === params.alertId) ||
+    state.remediatedAlerts[params.alertId];
+  if (!targetAlert) return null;
+
+  const actionsApplied: string[] = [];
+  const txIdSet = new Set(targetAlert.related_transaction_ids);
+  let reversedCount = 0;
+
+  for (const tx of state.rawDataset.transactions) {
+    if (txIdSet.has(tx.transaction_id) && tx.status !== 'REVERSED') {
+      tx.status = 'REVERSED';
+      reversedCount++;
+    }
+  }
+  if (reversedCount > 0) {
+    actionsApplied.push(
+      `Reversed ${reversedCount} flagged transaction(s) in branch ledger (status -> REVERSED)`
+    );
+  }
+
+  const primaryAcc = state.rawDataset.accounts.find(
+    (a) => a.account_id === targetAlert.primary_account_id
+  );
+
+  if (targetAlert.alert_category === 'ACCOUNT_TAKEOVER') {
+    if (primaryAcc) {
+      primaryAcc.current_balance += targetAlert.total_flagged_amount;
+      primaryAcc.kyc_status = 'VERIFIED';
+      primaryAcc.status = 'ACTIVE';
+      actionsApplied.push(
+        `Restored drained balance of ₹${targetAlert.total_flagged_amount.toLocaleString('en-IN')} to victim account ${primaryAcc.account_id}`
+      );
+    }
+    const devId = targetAlert.device_id || 'DEV-CBE-099';
+    for (const tx of state.rawDataset.transactions) {
+      if (txIdSet.has(tx.transaction_id) && tx.device_id === devId && primaryAcc) {
+        tx.device_id = primaryAcc.registered_device_id;
+      }
+    }
+    actionsApplied.push(
+      `Revoked unauthorized foreign proxy session (${devId}) and restored registered device binding`
+    );
+  } else if (targetAlert.alert_category === 'SHARED_DEVICE_IDENTITY') {
+    const devId = targetAlert.device_id || 'DEV-CBE-098';
+    let unlinkedAccounts = 0;
+    targetAlert.related_account_ids.forEach((accId, idx) => {
+      const acc = state.rawDataset.accounts.find((a) => a.account_id === accId);
+      if (acc) {
+        const replacementDevId = `DEV-CBE-${String((idx % 70) + 10).padStart(3, '0')}`;
+        if (acc.registered_device_id === devId) {
+          acc.registered_device_id = replacementDevId;
+        }
+        acc.kyc_status = 'ENHANCED_DUE_DILIGENCE';
+        unlinkedAccounts++;
+      }
+    });
+    for (const tx of state.rawDataset.transactions) {
+      if (txIdSet.has(tx.transaction_id)) {
+        const sender = state.rawDataset.accounts.find((a) => a.account_id === tx.sender_account_id);
+        if (sender) {
+          tx.device_id = sender.registered_device_id;
+        }
+      }
+    }
+    actionsApplied.push(
+      `Unlinked shared emulator device ${devId} across ${unlinkedAccounts} accounts and enforced Enhanced Due Diligence`
+    );
+  } else {
+    if (primaryAcc) {
+      primaryAcc.status = 'RESTRICTED';
+      primaryAcc.kyc_status = 'ENHANCED_DUE_DILIGENCE';
+      actionsApplied.push(
+        `Restricted primary account ${primaryAcc.account_id} (status -> RESTRICTED, kyc_status -> ENHANCED_DUE_DILIGENCE)`
+      );
+    }
+  }
+
+  const now = new Date().toISOString();
+  const resolvedAlert: FraudAlertRecord = {
+    ...targetAlert,
+    status: 'RESOLVED',
+    remediated_at: now,
+    resolution_note:
+      params.analystNote?.trim() ||
+      `Dataset anomaly corrected and ${reversedCount} flagged transaction(s) reversed in branch ledger.`,
+    remediation_actions_applied: actionsApplied,
+  };
+
+  state.remediatedAlerts[resolvedAlert.alert_id] = resolvedAlert;
+  rerunBranchFraudDetection();
+
+  return {
+    alert: resolvedAlert,
+    actionsApplied,
+    state,
+  };
+}
+
+/**
+ * Directly modifies a transaction, account, or merchant record in the branch dataset
+ * and re-runs deterministic fraud detection so investigators can see the immediate impact.
+ */
+export function correctDatasetRecord(params: {
+  entityType: 'transaction' | 'account' | 'merchant';
+  entityId: string;
+  updates: {
+    status?: string;
+    kyc_status?: string;
+    registered_device_id?: string;
+    current_balance?: number;
+    amount?: number;
+    device_id?: string;
+  };
+  reason?: string;
+}): {
+  updatedEntity: unknown;
+  summary: string;
+  state: BranchRuntimeState;
+} | null {
+  const state = ensureBranchInitialized();
+  const id = params.entityId.trim().toUpperCase();
+  let updatedEntity: unknown = null;
+  let summary = '';
+
+  if (params.entityType === 'transaction') {
+    const tx = state.rawDataset.transactions.find((t) => t.transaction_id === id);
+    if (!tx) return null;
+    if (
+      params.updates.status &&
+      ['COMPLETED', 'FAILED', 'PENDING', 'REVERSED'].includes(params.updates.status)
+    ) {
+      tx.status = params.updates.status as BankTransactionRecord['status'];
+    }
+    if (typeof params.updates.amount === 'number' && params.updates.amount > 0) {
+      tx.amount = params.updates.amount;
+    }
+    if (typeof params.updates.device_id === 'string' && params.updates.device_id.trim()) {
+      tx.device_id = params.updates.device_id.trim().toUpperCase();
+    }
+    updatedEntity = tx;
+    summary = `Updated transaction ${tx.transaction_id} (status: ${tx.status}, amount: ₹${tx.amount.toLocaleString('en-IN')}) and recomputed branch network graph.`;
+  } else if (params.entityType === 'account') {
+    const acc = state.rawDataset.accounts.find((a) => a.account_id === id);
+    if (!acc) return null;
+    if (
+      params.updates.status &&
+      ['ACTIVE', 'DORMANT', 'RESTRICTED', 'UNDER_REVIEW'].includes(params.updates.status)
+    ) {
+      acc.status = params.updates.status as BankAccountRecord['status'];
+    }
+    if (
+      params.updates.kyc_status &&
+      ['VERIFIED', 'PENDING_REKYC', 'ENHANCED_DUE_DILIGENCE'].includes(params.updates.kyc_status)
+    ) {
+      acc.kyc_status = params.updates.kyc_status as BankAccountRecord['kyc_status'];
+    }
+    if (
+      typeof params.updates.registered_device_id === 'string' &&
+      params.updates.registered_device_id.trim()
+    ) {
+      acc.registered_device_id = params.updates.registered_device_id.trim().toUpperCase();
+    }
+    if (typeof params.updates.current_balance === 'number' && params.updates.current_balance >= 0) {
+      acc.current_balance = params.updates.current_balance;
+    }
+    updatedEntity = acc;
+    summary = `Updated account ${acc.account_id} (status: ${acc.status}, KYC: ${acc.kyc_status}) and recomputed branch network graph.`;
+  } else if (params.entityType === 'merchant') {
+    const mer = state.rawDataset.merchants.find((m) => m.merchant_id === id);
+    if (!mer) return null;
+    const settleAcc = state.rawDataset.accounts.find(
+      (a) => a.account_id === mer.settlement_account_id
+    );
+    if (
+      settleAcc &&
+      params.updates.status &&
+      ['ACTIVE', 'DORMANT', 'RESTRICTED', 'UNDER_REVIEW'].includes(params.updates.status)
+    ) {
+      settleAcc.status = params.updates.status as BankAccountRecord['status'];
+      settleAcc.kyc_status = 'ENHANCED_DUE_DILIGENCE';
+    }
+    updatedEntity = mer;
+    summary = `Updated merchant ${mer.merchant_id} settlement controls (${mer.settlement_account_id}) and recomputed branch network graph.`;
+  }
+
+  rerunBranchFraudDetection();
+  return {
+    updatedEntity,
+    summary,
+    state,
+  };
 }
 
 export function getBranchDashboardOverview(options?: {

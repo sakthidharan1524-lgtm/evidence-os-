@@ -3,8 +3,6 @@ import {
   BarChart3,
   Bot,
   Database,
-  FileCheck2,
-  FileUp,
   FlaskConical,
   FolderKanban,
   GitBranch,
@@ -38,15 +36,6 @@ const PRIMARY_NAV: NavItem[] = [
   { id: 'fraud-simulation-lab', index: '08', label: 'Fraud Simulation Lab', icon: FlaskConical },
   { id: 'evaluation-metrics', index: '09', label: 'Evaluation & Metrics', icon: BarChart3 },
   { id: 'data-management', index: '10', label: 'Data Management', icon: Database },
-];
-
-const SECONDARY_NAV: Array<{
-  id: PageRoute;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'document-upload', label: 'Document Upload & OCR', icon: FileUp },
-  { id: 'document-verification', label: 'OCR Verification', icon: FileCheck2 },
 ];
 
 export function Sidebar() {
@@ -153,39 +142,12 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* Bottom Document OCR Utility & Profile Strip */}
-      <div className="border-t border-slate-800 py-2.5 px-2 space-y-0.5">
-        {!sidebarCollapsed && (
-          <div className="px-2.5 pb-1 text-[10px] font-mono uppercase tracking-wider text-slate-500">
-            Document OCR Utilities
-          </div>
-        )}
-        {SECONDARY_NAV.map((item) => {
-          const Icon = item.icon;
-          const isActive = activePage === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActivePage(item.id)}
-              title={sidebarCollapsed ? item.label : undefined}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] transition-colors whitespace-nowrap cursor-pointer ${
-                isActive
-                  ? 'bg-emerald-950/70 text-emerald-300 font-semibold'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-900 font-medium'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-            </button>
-          );
-        })}
-
-        {/* Compact Branch & Analyst Profile Strip */}
+      {/* Compact Branch & Analyst Profile Strip */}
+      <div className="border-t border-slate-800 py-2.5 px-2">
         <button
           type="button"
           onClick={() => setActivePage('data-management')}
-          className="w-full mt-1 pt-2 border-t border-slate-800 px-2 py-1.5 flex items-center gap-2.5 rounded-lg hover:bg-slate-900 transition-colors text-left cursor-pointer"
+          className="w-full px-2 py-1.5 flex items-center gap-2.5 rounded-lg hover:bg-slate-900 transition-colors text-left cursor-pointer"
           title="Branch Data Management & Firebase Status"
         >
           <div className="w-7 h-7 rounded-full bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center shrink-0">
