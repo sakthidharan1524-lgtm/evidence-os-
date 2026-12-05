@@ -21,10 +21,12 @@ export default defineConfig({
       include: [
         'shared/branchDatasetGenerator.ts',
         'shared/fraudDetectionEngine.ts',
+        'shared/fraud/**/*.ts',
         'shared/fraudEvaluationEngine.ts',
         'src/utils/graphEngine.ts',
         'src/utils/financialEngines.ts',
         'src/utils/formatters.ts',
+        'src/components/branch/graph/cytoscapeLayout.ts',
         'server/routes/branchRoutes.ts',
       ],
       exclude: ['**/*.d.ts', '**/node_modules/**', 'tests/**'],

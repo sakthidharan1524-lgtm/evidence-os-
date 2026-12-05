@@ -1,7 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
-  BankAccountRecord,
-  BankTransactionRecord,
   BranchDashboardMetrics,
   BranchGraphHighlight,
   BranchGraphPayload,
@@ -10,11 +8,18 @@ import {
   GraphViewMode,
   InvestigationCaseRecord,
   MerchantRecord,
-  RiskLevel,
   SimulationRunResult,
   SimulationScenarioType,
   SuspiciousClusterRecord,
 } from '../../shared/branchIntelligenceTypes';
+import {
+  type AccountDetailResponse,
+  branchApiClient,
+  type BranchMetadataSummary,
+  type BranchOverviewSnapshot,
+  type CreateCasePayload,
+  type DatasetCorrectionPayload,
+} from '../services/branchApiClient';
 import {
   executeBranchDatasetSeed,
   SeedingProgressStep,
@@ -24,24 +29,7 @@ import {
 } from '../services/firestoreBranchService';
 import { useWorkspace } from './WorkspaceContext';
 
-export interface AccountInvestigationDetail {
-  account: BankAccountRecord;
-  incomingTransactions: BankTransactionRecord[];
-  outgoingTransactions: BankTransactionRecord[];
-  connectedAccounts: BankAccountRecord[];
-  connectedMerchants: MerchantRecord[];
-  devicesUsed: Array<{
-    device_id: string;
-    is_registered: boolean;
-    transaction_count: number;
-    device_type: string;
-    ip_subnet: string;
-    primary_location: string;
-    risk_score: number;
-  }>;
-  relatedAlerts: FraudAlertRecord[];
-  egoGraph: BranchGraphPayload;
-}
+export type AccountInvestigationDetail = AccountDetailResponse;
 
 interface BranchIntelligenceContextValue {
   loading: boolean;
@@ -54,15 +42,7 @@ interface BranchIntelligenceContextValue {
   alerts: FraudAlertRecord[];
   cases: InvestigationCaseRecord[];
   merchants: MerchantRecord[];
-  metadata: {
-    version: string;
-    seed: number;
-    lastSeededAt: string;
-    lastDetectionRunAt: string;
-    processingTimeMs: number;
-    firestoreSynced: boolean;
-    firestoreCollectionCounts: Record<string, number>;
-  } | null;
+  metadata: BranchMetadataSummary | null;
 
   // Graph State
   graphViewMode: GraphViewMode;
@@ -140,23 +120,9 @@ interface BranchIntelligenceContextValue {
     status: FraudAlertRecord['status']
   ) => Promise<void>;
   handleRemediateAlert: (alertId: string, analystNote?: string) => Promise<void>;
-  handleCorrectDatasetRecord: (params: {
-    entityType: 'transaction' | 'account' | 'merchant';
-    entityId: string;
-    updates: Record<string, unknown>;
-    reason?: string;
-  }) => Promise<void>;
+  handleCorrectDatasetRecord: (params: DatasetCorrectionPayload) => Promise<void>;
   handleCreateCaseFromAlert: (alert: FraudAlertRecord) => Promise<void>;
-  handleCreateCustomCase: (input: {
-    title: string;
-    primary_account_id: string;
-    priority: RiskLevel;
-    summary: string;
-    assigned_investigator?: string;
-    linked_alert_ids?: string[];
-    linked_account_ids?: string[];
-    linked_transaction_ids?: string[];
-  }) => Promise<void>;
+  handleCreateCustomCase: (input: CreateCasePayload) => Promise<void>;
   handleUpdateCaseStatus: (
     caseId: string,
     status: InvestigationCaseRecord['status']
@@ -184,7 +150,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
   const [alerts, setAlerts] = useState<FraudAlertRecord[]>([]);
   const [cases, setCases] = useState<InvestigationCaseRecord[]>([]);
   const [merchants, setMerchants] = useState<MerchantRecord[]>([]);
-  const [metadata, setMetadata] = useState<BranchIntelligenceContextValue['metadata']>(null);
+  const [metadata, setMetadata] = useState<BranchMetadataSummary | null>(null);
 
   // Graph Controls
   const [graphViewMode, setGraphViewMode] = useState<GraphViewMode>('branch_overview');
@@ -221,49 +187,51 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
   const clearStatusBanner = useCallback(() => setStatusBanner(null), []);
   const clearGraphHighlight = useCallback(() => setGraphHighlight(null), []);
 
+  const applyOverviewSnapshot = useCallback((snapshot: BranchOverviewSnapshot) => {
+    setMetrics(snapshot.metrics);
+    setClusters(snapshot.clusters || []);
+    setAlerts(snapshot.alerts || []);
+    setCases(snapshot.cases || []);
+    setMetadata(snapshot.metadata || null);
+    if (snapshot.activeSimulation !== undefined) {
+      setActiveSimulation(snapshot.activeSimulation);
+    }
+    if (snapshot.simulationHistory !== undefined) {
+      setSimulationHistory(snapshot.simulationHistory);
+    }
+  }, []);
+
+  const reportErrorBanner = useCallback((fallbackMessage: string, err: unknown) => {
+    const text = err instanceof Error && err.message ? err.message : fallbackMessage;
+    setStatusBanner({ type: 'warning', text });
+  }, []);
+
   const refreshBranchOverview = useCallback(
     async (filters?: { startDate?: string; endDate?: string; channel?: string }) => {
       try {
         setLoading(true);
-        const params = new URLSearchParams();
-        if (filters?.startDate) params.set('startDate', filters.startDate);
-        if (filters?.endDate) params.set('endDate', filters.endDate);
-        if (filters?.channel) params.set('channel', filters.channel);
-
-        const [overviewRes, merRes] = await Promise.all([
-          fetch(`/api/v1/branch/overview?${params.toString()}`),
-          fetch('/api/v1/branch/merchants'),
+        const [overviewData, merchantsData] = await Promise.all([
+          branchApiClient.fetchOverview(filters),
+          branchApiClient.fetchMerchants(),
         ]);
-        if (overviewRes.ok) {
-          const data = await overviewRes.json();
-          setMetrics(data.metrics);
-          setClusters(data.clusters || []);
-          setAlerts(data.alerts || []);
-          setCases(data.cases || []);
-          setMetadata(data.metadata || null);
-          setActiveSimulation(data.activeSimulation || null);
-          setSimulationHistory(data.simulationHistory || []);
-        }
-        if (merRes.ok) {
-          const mData = await merRes.json();
-          setMerchants(mData.merchants || []);
-        }
+        applyOverviewSnapshot(overviewData);
+        setMerchants(merchantsData.merchants || []);
       } catch (err) {
         console.error('[BranchIntelligence] Failed to load overview:', err);
       } finally {
         setLoading(false);
       }
     },
-    []
+    [applyOverviewSnapshot]
   );
 
   const refreshGraph = useCallback(async () => {
     try {
       setGraphLoading(true);
-      const params = new URLSearchParams({
+      const data = await branchApiClient.fetchGraph({
         viewMode: graphViewMode,
         accountId: graphFocalAccountId,
-        hopDepth: String(graphHopDepth),
+        hopDepth: graphHopDepth,
         sourceAccountId: graphSourceAccountId,
         targetAccountId: graphTargetAccountId,
         clusterId: graphClusterId,
@@ -271,11 +239,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
         minRiskLevel: graphRiskFilter,
         searchQuery: graphSearchQuery,
       });
-      const res = await fetch(`/api/v1/branch/graph?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setCurrentGraph(data.graph);
-      }
+      setCurrentGraph(data.graph);
     } catch (err) {
       console.error('[BranchIntelligence] Failed to fetch graph:', err);
     } finally {
@@ -297,11 +261,8 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
     if (!accId) return;
     try {
       setAccountLoading(true);
-      const res = await fetch(`/api/v1/branch/accounts/${encodeURIComponent(accId)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setAccountDetail(data);
-      }
+      const data = await branchApiClient.fetchAccountDetail(accId);
+      setAccountDetail(data);
     } catch (err) {
       console.error('[BranchIntelligence] Failed to load account detail:', err);
     } finally {
@@ -312,17 +273,22 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
   const fetchEvaluationReport = useCallback(async () => {
     try {
       setEvaluationLoading(true);
-      const res = await fetch('/api/v1/branch/evaluation');
-      if (res.ok) {
-        const data = await res.json();
-        setEvaluationReport(data.report);
-      }
+      const data = await branchApiClient.fetchEvaluationReport();
+      setEvaluationReport(data.report);
     } catch (err) {
       console.error('[BranchIntelligence] Failed to load evaluation report:', err);
     } finally {
       setEvaluationLoading(false);
     }
   }, []);
+
+  const refreshDerivedViews = useCallback(async () => {
+    await Promise.all([
+      refreshGraph(),
+      fetchAccountDetail(selectedAccountId),
+      fetchEvaluationReport(),
+    ]);
+  }, [refreshGraph, fetchAccountDetail, selectedAccountId, fetchEvaluationReport]);
 
   useEffect(() => {
     refreshBranchOverview();
@@ -347,51 +313,37 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
           transactionCount,
           onProgress: (p) => setSeedingProgress(p),
         });
-        setMetrics(result.overview.metrics);
-        setClusters(result.overview.clusters || []);
-        setAlerts(result.overview.alerts || []);
-        setCases(result.overview.cases || []);
-        setMetadata(result.overview.metadata || null);
-        await Promise.all([
-          refreshGraph(),
-          fetchAccountDetail(selectedAccountId),
-          fetchEvaluationReport(),
-        ]);
+        applyOverviewSnapshot(result.overview);
+        await refreshDerivedViews();
         setStatusBanner({
           type: result.alreadyExisted ? 'info' : 'success',
           text: result.message,
         });
       } catch (err) {
-        setStatusBanner({
-          type: 'warning',
-          text: err instanceof Error ? err.message : 'Dataset seeding encountered an issue.',
-        });
+        reportErrorBanner('Dataset seeding encountered an issue.', err);
       } finally {
         setIsSeeding(false);
         setTimeout(() => setSeedingProgress(null), 1500);
       }
     },
-    [refreshGraph, fetchAccountDetail, selectedAccountId, fetchEvaluationReport]
+    [applyOverviewSnapshot, refreshDerivedViews, reportErrorBanner]
   );
 
   const handleRerunDetection = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/v1/branch/rerun-detection', { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        setMetrics(data.metrics);
-        setClusters(data.clusters || []);
-        setAlerts(data.alerts || []);
-        setCases(data.cases || []);
-        setMetadata(data.metadata || null);
-        await Promise.all([refreshGraph(), fetchEvaluationReport()]);
+      const data = await branchApiClient.rerunDetection();
+      applyOverviewSnapshot(data);
+      await Promise.all([refreshGraph(), fetchEvaluationReport()]);
+      if (data.message) {
         setStatusBanner({ type: 'success', text: data.message });
       }
+    } catch (err) {
+      reportErrorBanner('Failed to re-run fraud detection engine.', err);
     } finally {
       setLoading(false);
     }
-  }, [refreshGraph, fetchEvaluationReport]);
+  }, [applyOverviewSnapshot, refreshGraph, fetchEvaluationReport, reportErrorBanner]);
 
   const navigateToAccountInvestigation = useCallback(
     (accountId: string) => {
@@ -407,7 +359,6 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
       const targetViewMode = opts?.viewMode ?? 'branch_overview';
       const shouldNavigate = opts?.navigateToGraph ?? true;
 
-      // Reset stale filters so the target account and its subgraph are guaranteed visible
       setGraphClusterId('ALL');
       setGraphChannelFilter('ALL');
       setGraphRiskFilter('ALL');
@@ -417,7 +368,6 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
       setGraphViewMode(targetViewMode);
 
       if (targetViewMode === 'account_investigation') {
-        // Ego-graph mode already centers strictly on this account; clear any stale alert highlight
         setGraphHighlight(null);
       } else {
         const linkedAlert = alerts.find(
@@ -437,7 +387,6 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
             ? `Linked Alert ${linkedAlert.alert_id}: ${linkedAlert.category_label} • Showing account + all direct transaction corridors`
             : `Highlighting ${accountId} and all direct branch counterparties inside the whole network`,
           severity: topAcc?.risk_level ?? linkedAlert?.severity ?? 'High',
-          // Pass just the focal account ID with empty edgeIds so the canvas highlights it + every 1-hop incident edge & neighbor!
           nodeIds: [accountId],
           edgeIds: [],
         });
@@ -458,7 +407,6 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
       sourceAccountId?: string;
       targetAccountId?: string;
     }) => {
-      // Clear stale highlight and filters so navigation never shows an old faded/unrelated graph
       setGraphHighlight(null);
       setGraphSearchQuery('');
       setGraphChannelFilter('ALL');
@@ -478,7 +426,6 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
 
   const selectAlertAndHighlightOnGraph = useCallback(
     (alert: FraudAlertRecord, navigateToGraph: boolean = false) => {
-      // Ensure the whole graph is loaded if a cluster or search filter would hide the highlighted problem
       if (graphClusterId !== 'ALL' && graphClusterId !== alert.cluster_id) {
         setGraphClusterId('ALL');
       }
@@ -532,94 +479,62 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
 
   const handleUpdateAlertStatus = useCallback(
     async (alertId: string, status: FraudAlertRecord['status']) => {
-      const res = await fetch(`/api/v1/branch/alerts/${encodeURIComponent(alertId)}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      if (res.ok) {
-        const data = await res.json();
+      try {
+        const data = await branchApiClient.updateAlertStatus(alertId, status);
         setAlerts((prev) => prev.map((a) => (a.alert_id === alertId ? data.alert : a)));
         await syncAlertStatusToFirestore(data.alert);
         setStatusBanner({
           type: 'success',
           text: `Updated alert ${alertId} status to ${status}.`,
         });
+      } catch (err) {
+        reportErrorBanner(`Failed to update status for alert ${alertId}.`, err);
       }
     },
-    []
+    [reportErrorBanner]
   );
 
   const handleRemediateAlert = useCallback(
     async (alertId: string, analystNote?: string) => {
-      const res = await fetch(`/api/v1/branch/alerts/${encodeURIComponent(alertId)}/remediate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ analystNote }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setMetrics(data.metrics);
-        setClusters(data.clusters || []);
-        setAlerts(data.alerts || []);
-        setCases(data.cases || []);
-        setMetadata(data.metadata || null);
+      try {
+        const data = await branchApiClient.remediateAlert(alertId, analystNote);
+        applyOverviewSnapshot(data);
         if (data.alert) {
           await syncAlertStatusToFirestore(data.alert);
         }
-        await Promise.all([
-          refreshGraph(),
-          fetchAccountDetail(selectedAccountId),
-          fetchEvaluationReport(),
-        ]);
+        await refreshDerivedViews();
         setStatusBanner({
           type: 'success',
           text: data.message || `Applied dataset fix and cleared alert ${alertId}.`,
         });
+      } catch (err) {
+        reportErrorBanner(`Failed to remediate alert ${alertId}.`, err);
       }
     },
-    [refreshGraph, fetchAccountDetail, selectedAccountId, fetchEvaluationReport]
+    [applyOverviewSnapshot, refreshDerivedViews, reportErrorBanner]
   );
 
   const handleCorrectDatasetRecord = useCallback(
-    async (params: {
-      entityType: 'transaction' | 'account' | 'merchant';
-      entityId: string;
-      updates: Record<string, unknown>;
-      reason?: string;
-    }) => {
-      const res = await fetch('/api/v1/branch/dataset/correct', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setMetrics(data.metrics);
-        setClusters(data.clusters || []);
-        setAlerts(data.alerts || []);
-        setCases(data.cases || []);
-        setMetadata(data.metadata || null);
-        await Promise.all([
-          refreshGraph(),
-          fetchAccountDetail(selectedAccountId),
-          fetchEvaluationReport(),
-        ]);
+    async (params: DatasetCorrectionPayload) => {
+      try {
+        const data = await branchApiClient.correctDatasetRecord(params);
+        applyOverviewSnapshot(data);
+        await refreshDerivedViews();
         setStatusBanner({
           type: 'success',
           text: data.message || `Updated ${params.entityType} ${params.entityId} in branch dataset.`,
         });
+      } catch (err) {
+        reportErrorBanner(`Failed to update ${params.entityType} ${params.entityId}.`, err);
       }
     },
-    [refreshGraph, fetchAccountDetail, selectedAccountId, fetchEvaluationReport]
+    [applyOverviewSnapshot, refreshDerivedViews, reportErrorBanner]
   );
 
   const handleCreateCaseFromAlert = useCallback(
     async (alert: FraudAlertRecord) => {
-      const res = await fetch('/api/v1/branch/cases', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      try {
+        const data = await branchApiClient.createCase({
           title: `Investigation: ${alert.title}`,
           primary_account_id: alert.primary_account_id,
           priority: alert.severity,
@@ -627,10 +542,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
           linked_alert_ids: [alert.alert_id],
           linked_account_ids: alert.related_account_ids,
           linked_transaction_ids: alert.related_transaction_ids,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
+        });
         setCases((prev) => [data.caseRecord, ...prev]);
         await syncCaseToFirestore(data.caseRecord);
         setStatusBanner({
@@ -638,102 +550,88 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
           text: `Created Investigation Case ${data.caseRecord.case_id} for ${alert.primary_account_id}.`,
         });
         setActivePage('investigation-cases');
+      } catch (err) {
+        reportErrorBanner('Failed to create investigation case from alert.', err);
       }
     },
-    [setActivePage]
+    [setActivePage, reportErrorBanner]
   );
 
   const handleCreateCustomCase = useCallback(
-    async (input: {
-      title: string;
-      primary_account_id: string;
-      priority: RiskLevel;
-      summary: string;
-      assigned_investigator?: string;
-      linked_alert_ids?: string[];
-      linked_account_ids?: string[];
-      linked_transaction_ids?: string[];
-    }) => {
-      const res = await fetch('/api/v1/branch/cases', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (res.ok) {
-        const data = await res.json();
+    async (input: CreateCasePayload) => {
+      try {
+        const data = await branchApiClient.createCase(input);
         setCases((prev) => [data.caseRecord, ...prev]);
         await syncCaseToFirestore(data.caseRecord);
         setStatusBanner({
           type: 'success',
           text: `Created Investigation Case ${data.caseRecord.case_id}.`,
         });
+      } catch (err) {
+        reportErrorBanner('Failed to create investigation case.', err);
       }
     },
-    []
+    [reportErrorBanner]
   );
 
   const handleUpdateCaseStatus = useCallback(
     async (caseId: string, status: InvestigationCaseRecord['status']) => {
-      const res = await fetch(`/api/v1/branch/cases/${encodeURIComponent(caseId)}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      if (res.ok) {
-        const data = await res.json();
+      try {
+        const data = await branchApiClient.updateCaseStatus(caseId, status);
         setCases((prev) => prev.map((c) => (c.case_id === caseId ? data.caseRecord : c)));
         await syncCaseToFirestore(data.caseRecord);
         setStatusBanner({
           type: 'success',
           text: `Case ${caseId} moved to "${status}".`,
         });
+      } catch (err) {
+        reportErrorBanner(`Failed to update status for case ${caseId}.`, err);
       }
     },
-    []
+    [reportErrorBanner]
   );
 
   const handleAddCaseNote = useCallback(
     async (caseId: string, author: string, noteText: string) => {
-      const res = await fetch(`/api/v1/branch/cases/${encodeURIComponent(caseId)}/notes`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ author, note_text: noteText }),
-      });
-      if (res.ok) {
-        const data = await res.json();
+      try {
+        const data = await branchApiClient.addCaseNote(caseId, author, noteText);
         setCases((prev) => prev.map((c) => (c.case_id === caseId ? data.caseRecord : c)));
+      } catch (err) {
+        reportErrorBanner(`Failed to append note to case ${caseId}.`, err);
       }
     },
-    []
+    [reportErrorBanner]
   );
 
-  const handleRunSimulation = useCallback(async (scenarioType: SimulationScenarioType) => {
-    try {
-      setSimRunning(true);
-      const res = await fetch('/api/v1/branch/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scenarioType }),
-      });
-      if (res.ok) {
-        const data = await res.json();
+  const handleRunSimulation = useCallback(
+    async (scenarioType: SimulationScenarioType) => {
+      try {
+        setSimRunning(true);
+        const data = await branchApiClient.runSimulation(scenarioType);
         setActiveSimulation(data.simulation);
         setSimulationHistory((prev) => [data.simulation, ...prev]);
         await syncSimulationRunToFirestore(data.simulation);
+      } catch (err) {
+        reportErrorBanner('Failed to execute isolated fraud simulation.', err);
+      } finally {
+        setSimRunning(false);
       }
-    } finally {
-      setSimRunning(false);
-    }
-  }, []);
+    },
+    [reportErrorBanner]
+  );
 
   const handleResetSimulation = useCallback(async () => {
-    await fetch('/api/v1/branch/simulate/reset', { method: 'POST' });
-    setActiveSimulation(null);
-    setStatusBanner({
-      type: 'info',
-      text: 'Cleared active sandbox simulation. Baseline branch dataset remains untouched.',
-    });
-  }, []);
+    try {
+      await branchApiClient.resetSimulation();
+      setActiveSimulation(null);
+      setStatusBanner({
+        type: 'info',
+        text: 'Cleared active sandbox simulation. Baseline branch dataset remains untouched.',
+      });
+    } catch (err) {
+      reportErrorBanner('Failed to reset sandbox simulation.', err);
+    }
+  }, [reportErrorBanner]);
 
   return (
     <BranchIntelligenceContext.Provider
