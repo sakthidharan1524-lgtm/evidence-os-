@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DATASET_SEED,
+  DEFAULT_TRANSACTION_COUNT,
   generateSyntheticBankDataset,
 } from '../../shared/branchDatasetGenerator';
 import {
@@ -137,7 +138,7 @@ describe('Graph Processing & Cycle Detection Engine', () => {
   });
 
   it('builds valid BranchGraphPayload across all 4 investigation view modes and filters', () => {
-    const dataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 5000);
+    const dataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, DEFAULT_TRANSACTION_COUNT);
     const analysis = runFraudDetectionEngine({
       branch: dataset.branch,
       accounts: dataset.accounts,
@@ -148,8 +149,8 @@ describe('Graph Processing & Cycle Detection Engine', () => {
     });
 
     const overview = buildBranchGraphPayload(analysis, { viewMode: 'branch_overview' });
-    expect(overview.nodes.length).toBeGreaterThan(20);
-    expect(overview.edges.length).toBeGreaterThan(20);
+    expect(overview.nodes.length).toBeGreaterThanOrEqual(100);
+    expect(overview.edges.length).toBeGreaterThanOrEqual(200);
     const overviewNodeIds = new Set(overview.nodes.map((n) => n.id));
     for (const edge of overview.edges) {
       expect(overviewNodeIds.has(edge.source)).toBe(true);

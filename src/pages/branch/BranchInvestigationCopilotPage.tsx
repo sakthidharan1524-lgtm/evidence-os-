@@ -12,10 +12,10 @@ import { useBranchIntelligence } from '../../context/BranchIntelligenceContext';
 
 const SUGGESTED_QUESTIONS = [
   'Which accounts are most suspicious in this branch?',
-  'Why was account ACC-CBE-0108 flagged?',
-  'Explain the circular transaction ring involving ACC-CBE-0812.',
+  'Why was account ACC-CBE-0020 flagged?',
+  'Explain the circular transaction ring involving ACC-CBE-0093.',
   'Show the evidence behind alert ALT-CBE-0001.',
-  'What should an investigator check next for ACC-CBE-0045 and MER-CBE-142?',
+  'What should an investigator check next for ACC-CBE-0007 and MER-CBE-019?',
 ];
 
 interface CopilotResult {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DATASET_SEED,
+  DEFAULT_TRANSACTION_COUNT,
   generateSyntheticBankDataset,
 } from '../../shared/branchDatasetGenerator';
 import {
@@ -251,7 +252,7 @@ describe('Fraud Detection Engine — Pattern & Edge-Case Tests', () => {
   });
 
   it('computes accurate dashboard metrics and isolated simulations on the full generated dataset', () => {
-    const dataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 5000);
+    const dataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, DEFAULT_TRANSACTION_COUNT);
     const analysis = runFraudDetectionEngine({
       branch: dataset.branch,
       accounts: dataset.accounts,
@@ -262,14 +263,14 @@ describe('Fraud Detection Engine — Pattern & Edge-Case Tests', () => {
     });
 
     const metrics = computeBranchDashboardMetrics(analysis, []);
-    expect(metrics.totalAccounts).toBe(1000);
-    expect(metrics.totalTransactionsAnalysed).toBe(5000);
+    expect(metrics.totalAccounts).toBe(120);
+    expect(metrics.totalTransactionsAnalysed).toBe(425);
     expect(metrics.suspiciousTransactionCount).toBeGreaterThan(0);
-    expect(metrics.channelDistribution.reduce((s, c) => s + c.totalCount, 0)).toBe(5000);
+    expect(metrics.channelDistribution.reduce((s, c) => s + c.totalCount, 0)).toBe(425);
 
     // Filtered dashboard metrics (UPI only)
     const upiMetrics = computeBranchDashboardMetrics(analysis, [], { channel: 'UPI' });
-    expect(upiMetrics.totalTransactionsAnalysed).toBeLessThan(5000);
+    expect(upiMetrics.totalTransactionsAnalysed).toBeLessThan(425);
     expect(upiMetrics.totalTransactionsAnalysed).toBeGreaterThan(0);
 
     // Run isolated fraud simulation scenarios without mutating baseline analysis

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DATASET_SEED,
+  DEFAULT_TRANSACTION_COUNT,
   DEMO_BRANCH_ID,
   DEMO_BRANCH_NAME,
   generateSyntheticBankDataset,
 } from '../../shared/branchDatasetGenerator';
 
 describe('Synthetic Bank Dataset Generator', () => {
-  const datasetA = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 5000);
-  const datasetB = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 5000);
+  const datasetA = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, DEFAULT_TRANSACTION_COUNT);
+  const datasetB = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, DEFAULT_TRANSACTION_COUNT);
 
   it('produces strictly deterministic output for identical seeds', () => {
     const { generated_at: _tsA, ...branchA } = datasetA.branch;
@@ -23,7 +24,10 @@ describe('Synthetic Bank Dataset Generator', () => {
   });
 
   it('generates distinct transactional sequences for different seeds', () => {
-    const otherSeedDataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED + 77, 5000);
+    const otherSeedDataset = generateSyntheticBankDataset(
+      DEFAULT_DATASET_SEED + 77,
+      DEFAULT_TRANSACTION_COUNT
+    );
     expect(otherSeedDataset.accounts[0].customer_name).not.toBe(
       datasetA.accounts[0].customer_name
     );
@@ -33,20 +37,20 @@ describe('Synthetic Bank Dataset Generator', () => {
   it('creates exact branch dimensions and account type distribution', () => {
     expect(datasetA.branch.branch_id).toBe(DEMO_BRANCH_ID);
     expect(datasetA.branch.branch_name).toBe(DEMO_BRANCH_NAME);
-    expect(datasetA.accounts).toHaveLength(1000);
-    expect(datasetA.merchants).toHaveLength(150);
-    expect(datasetA.devices).toHaveLength(100);
-    expect(datasetA.beneficiaries).toHaveLength(120);
-    expect(datasetA.transactions).toHaveLength(5000);
+    expect(datasetA.accounts).toHaveLength(120);
+    expect(datasetA.merchants).toHaveLength(20);
+    expect(datasetA.devices).toHaveLength(24);
+    expect(datasetA.beneficiaries).toHaveLength(20);
+    expect(datasetA.transactions).toHaveLength(425);
 
     const byType = datasetA.accounts.reduce<Record<string, number>>((acc, item) => {
       acc[item.account_type] = (acc[item.account_type] ?? 0) + 1;
       return acc;
     }, {});
-    expect(byType.savings).toBe(600);
-    expect(byType.salary).toBe(200);
-    expect(byType.current).toBe(150);
-    expect(byType.merchant_settlement).toBe(50);
+    expect(byType.savings).toBe(68);
+    expect(byType.salary).toBe(24);
+    expect(byType.current).toBe(20);
+    expect(byType.merchant_settlement).toBe(8);
   });
 
   it('guarantees globally unique account, transaction, merchant, device, and beneficiary IDs', () => {
@@ -125,7 +129,7 @@ describe('Synthetic Bank Dataset Generator', () => {
     // Ground truth object must reference valid IDs in the generated dataset
     const txIds = new Set(datasetA.transactions.map((t) => t.transaction_id));
     const accIds = new Set(datasetA.accounts.map((a) => a.account_id));
-    expect(datasetA.evaluationGroundTruth.scenarios.length).toBeGreaterThanOrEqual(5);
+    expect(datasetA.evaluationGroundTruth.scenarios).toHaveLength(8);
     expect(datasetA.evaluationGroundTruth.suspiciousTransactionIds.length).toBeGreaterThan(0);
     for (const gtTx of datasetA.evaluationGroundTruth.suspiciousTransactionIds) {
       expect(txIds.has(gtTx)).toBe(true);
@@ -138,7 +142,7 @@ describe('Synthetic Bank Dataset Generator', () => {
 
   it('supports expandable dataset scale and clamps transaction targets safely', () => {
     const clampedMin = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 100);
-    expect(clampedMin.transactions).toHaveLength(5000);
+    expect(clampedMin.transactions).toHaveLength(400);
 
     const expanded = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 10000);
     expect(expanded.transactions).toHaveLength(10000);

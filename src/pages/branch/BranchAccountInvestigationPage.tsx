@@ -20,6 +20,7 @@ export function BranchAccountInvestigationPage() {
     setSelectedAccountId,
     accountDetail,
     accountLoading,
+    locateAccountOnNetworkGraph,
     navigateToNetworkGraph,
     setInspectedAlert,
     setInspectedTransactionId,
@@ -63,7 +64,7 @@ export function BranchAccountInvestigationPage() {
       <div className="p-4 rounded-xl bg-[#0F172A] border border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-400">
-            ACCOUNT INVESTIGATION WORKSPACE • 1,000 BRANCH ACCOUNTS
+            ACCOUNT INVESTIGATION WORKSPACE • 120 BRANCH ACCOUNTS
           </div>
           <h2 className="font-display font-bold text-lg text-white flex items-center gap-2 mt-0.5">
             <UserCheck className="w-5 h-5 text-emerald-400" />
@@ -200,16 +201,26 @@ export function BranchAccountInvestigationPage() {
               <div className="pt-3 border-t border-slate-800 flex flex-wrap gap-2">
                 <button
                   type="button"
+                  onClick={() => locateAccountOnNetworkGraph(acc.account_id, { viewMode: 'branch_overview' })}
+                  className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  title="Open Transaction Network and highlight + zoom directly onto this account in the full branch graph"
+                >
+                  <Network className="w-3.5 h-3.5" />
+                  <span>Locate in Whole Graph</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
                     navigateToNetworkGraph({
                       viewMode: 'account_investigation',
                       accountId: acc.account_id,
                     })
                   }
-                  className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  className="py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  title="Open this exact Account Ego-Graph inside Transaction Network"
                 >
                   <Network className="w-3.5 h-3.5" />
-                  <span>Full Network View</span>
+                  <span>Ego-Graph</span>
                 </button>
                 <button
                   type="button"
@@ -347,9 +358,20 @@ export function BranchAccountInvestigationPage() {
           {/* Embedded Ego-Network Graph & Related Alerts */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2 space-y-2">
-              <div className="text-xs font-mono text-slate-400">
-                ACCOUNT EGO-NETWORK SUBGRAPH ({accountDetail.egoGraph.nodes.length} entities,{' '}
-                {accountDetail.egoGraph.edges.length} flow links)
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400">
+                <span>
+                  ACCOUNT EGO-NETWORK SUBGRAPH ({accountDetail.egoGraph.nodes.length} entities,{' '}
+                  {accountDetail.egoGraph.edges.length} flow links)
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    locateAccountOnNetworkGraph(acc.account_id, { viewMode: 'branch_overview' })
+                  }
+                  className="text-emerald-400 hover:text-emerald-300 font-semibold underline cursor-pointer"
+                >
+                  Highlight {acc.account_id} in Full Transaction Network →
+                </button>
               </div>
               <BranchCytoscapeCanvas
                 graph={accountDetail.egoGraph}

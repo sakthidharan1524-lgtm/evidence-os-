@@ -24,42 +24,42 @@ const SCENARIOS: Array<{
     title: '1. Mule-Account Funnel & Pass-Through Network',
     tag: 'Fan-In + <90m Relay',
     description:
-      'Injects 6 synchronized feeder transfers into ACC-CBE-0350 followed by an immediate 98.5% IMPS pass-through to ACC-CBE-0351.',
+      'Injects 6 synchronized feeder transfers into ACC-CBE-0067 followed by an immediate 98.5% IMPS pass-through to ACC-CBE-0068.',
   },
   {
     type: 'circular_transfer',
     title: '2. Circular Money Transfer Loop (3-Hop Layering)',
     tag: 'Directed Cycle <= 4h',
     description:
-      'Injects a ₹5.20L closed 3-hop cycle across ACC-CBE-0860 → ACC-CBE-0861 → ACC-CBE-0862 → ACC-CBE-0860.',
+      'Injects a ₹5.20L closed 3-hop cycle across ACC-CBE-0096 → ACC-CBE-0097 → ACC-CBE-0100 → ACC-CBE-0096.',
   },
   {
     type: 'transaction_structuring',
     title: '3. Transaction Splitting / Structuring (< ₹50,000)',
     tag: 'Smurfing Threshold Evasion',
     description:
-      'Injects 6 consecutive IMPS transfers between ₹48,400 and ₹49,650 within 36 minutes to test statutory threshold splitting.',
+      'Injects 6 consecutive IMPS transfers between ₹48,400 and ₹49,650 from ACC-CBE-0032 to ACC-CBE-0112 within 36 minutes.',
   },
   {
     type: 'suspicious_merchant',
     title: '4. Suspicious Merchant Settlement Surge & Reversals',
     tag: 'POS Spike + Reversals',
     description:
-      'Injects 9 high-ticket POS settlements (₹96k–₹1.25L) into MER-CBE-085 with rapid reversals.',
+      'Injects 9 high-ticket POS settlements (₹96k–₹1.25L) into MER-CBE-020 with rapid reversals.',
   },
   {
     type: 'velocity_spike',
     title: '5. Abnormal Outbound Transaction Velocity Burst',
     tag: '7 Outflows in 35m',
     description:
-      'Injects a high-frequency burst of 7 consecutive IMPS transfers from ACC-CBE-0590 to ACC-CBE-0920.',
+      'Injects a high-frequency burst of 7 consecutive IMPS transfers from ACC-CBE-0036 to ACC-CBE-0112.',
   },
   {
     type: 'account_takeover',
     title: '6. Synthetic Account-Takeover (Foreign Proxy Device Drain)',
     tag: 'Device Switch + Drain',
     description:
-      'Simulates unrecognized remote proxy device DEV-CBE-099 replacing registered telemetry on ACC-CBE-0180 and draining ₹4.72L in 13 minutes.',
+      'Simulates unrecognized remote proxy device DEV-CBE-024 replacing registered telemetry on ACC-CBE-0008 and draining ₹4.72L in 13 minutes.',
   },
 ];
 

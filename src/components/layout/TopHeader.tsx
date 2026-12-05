@@ -14,7 +14,7 @@ import { PageRoute } from '../../types/evidenceos';
 
 const PAGE_META: Record<PageRoute, { title: string; breadcrumb: string }> = {
   overview: {
-    title: 'Branch Overview — Coimbatore Rural Bank – Demo Branch',
+    title: 'Branch Overview — Coimbatore Commercial Bank – RS Puram Branch',
     breadcrumb: 'Branch Intelligence / Overview',
   },
   'transaction-network': {
@@ -31,7 +31,7 @@ const PAGE_META: Record<PageRoute, { title: string; breadcrumb: string }> = {
   },
   'merchant-intelligence': {
     title: 'Merchant & Settlement Intelligence',
-    breadcrumb: 'Investigation / 150 Branch Merchants',
+    breadcrumb: 'Investigation / Branch Merchants',
   },
   'investigation-copilot': {
     title: 'Grounded AI Investigation Copilot',
@@ -145,7 +145,7 @@ export function TopHeader() {
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => setSearchFocused(true)}
             onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
-            placeholder="Jump to Account (ACC-CBE-0108), Alert (ALT-CBE-0001), Merchant..."
+            placeholder="Jump to Account (ACC-CBE-0094), Alert (ALT-CBE-0001), Merchant..."
             className="w-full h-9 pl-8 pr-8 text-xs bg-[#0F172A] border border-slate-700 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500 font-mono"
           />
           {query && (
@@ -226,9 +226,12 @@ export function TopHeader() {
       <div className="flex items-center gap-2.5 shrink-0">
         <div className="hidden xl:flex items-center gap-1.5 px-2.5 h-9 rounded-lg border border-slate-800 bg-[#0F172A] text-xs text-slate-200">
           <Building2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span className="font-medium">Coimbatore Rural Bank – Demo Branch</span>
+          <span className="font-medium">
+            {metrics?.branch.branch_name || 'Coimbatore Commercial Bank – RS Puram Branch'}
+          </span>
           <span className="text-[10px] font-mono text-emerald-400 border-l border-slate-700 pl-2">
-            1,000 Acc • 5,000 Tx
+            {(metrics?.totalAccounts ?? 120).toLocaleString()} Acc •{' '}
+            {(metrics?.totalTransactionsAnalysed ?? 425).toLocaleString()} Tx
           </span>
         </div>
 

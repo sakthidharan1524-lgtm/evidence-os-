@@ -156,10 +156,14 @@ export function BranchFirebaseDatasetPage() {
                 disabled={syncing || auditing || !user.emailVerified}
                 onClick={handleSyncToFirebase}
                 className="h-9 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-50 text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Write the complete active branch dataset (all 11 collections including all 5,000 transactions) into your Cloud Firestore database"
+                title="Deletes all previous Firestore documents across all 11 collections and writes the fresh 425-transaction dataset"
               >
                 <CloudUpload className="w-3.5 h-3.5" />
-                <span>{syncing ? 'Syncing to Firestore...' : 'Sync Full Dataset to Firebase'}</span>
+                <span>
+                  {syncing
+                    ? 'Wiping Old & Syncing Fresh...'
+                    : 'Wipe Old & Sync Fresh 425-Tx Dataset'}
+                </span>
               </button>
             </>
           ) : (
@@ -313,8 +317,8 @@ export function BranchFirebaseDatasetPage() {
                     {report.summary.overallStatus === 'VERIFIED'
                       ? `Live query read ${report.firestoreTotalDocuments.toLocaleString()} documents directly from Cloud Firestore in ${report.durationMs}ms for ${report.ownerEmail}. Zero fabricated or mismatched metrics.`
                       : report.summary.overallStatus === 'FIREBASE_EMPTY'
-                      ? 'The dashboard is currently reading from the active server analytical store, while your Cloud Firestore database has not been synced yet. Click "Sync Full Dataset to Firebase" above to persist all 11 collections into Firestore and verify 100% parity.'
-                      : 'Some dashboard figures or record counts differ from what is currently saved in Cloud Firestore (for example, after remediations, corrections, or partial previous syncs). Inspect the exact deltas below or click "Sync Full Dataset to Firebase" to bring Firestore to 100% parity.'}
+                      ? 'The dashboard is running on the fresh 425-transaction bank dataset, while your Cloud Firestore database is currently empty. Click "Wipe Old & Sync Fresh 425-Tx Dataset" to persist all 11 collections and verify 100% parity.'
+                      : 'Cloud Firestore still contains previous dataset records (such as the old 5,000-transaction ledger) or un-synced changes. Click "Wipe Old & Sync Fresh 425-Tx Dataset Now" to remove all old Firebase documents and replace them with the fresh 425-transaction dataset.'}
                   </p>
                 </div>
               </div>
@@ -327,7 +331,7 @@ export function BranchFirebaseDatasetPage() {
                   className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <CloudUpload className="w-3.5 h-3.5" />
-                  <span>Sync Full Dataset to Firebase Now</span>
+                  <span>Wipe Old &amp; Sync Fresh 425-Tx Dataset Now</span>
                 </button>
               )}
             </div>

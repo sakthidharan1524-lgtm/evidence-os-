@@ -27,7 +27,7 @@ export function BranchDataManagementPage() {
   } = useBranchIntelligence();
   const { setActivePage, loginWithGoogle, user } = useWorkspace();
 
-  const [txTargetCount, setTxTargetCount] = useState<number>(5000);
+  const [txTargetCount, setTxTargetCount] = useState<number>(425);
   const [confirmReseedOpen, setConfirmReseedOpen] = useState<boolean>(false);
 
   const fbInfo = getFirebaseConnectionSummary();
@@ -35,14 +35,14 @@ export function BranchDataManagementPage() {
   const collectionEntries = Object.entries(
     metadata?.firestoreCollectionCounts ?? {
       branches: 1,
-      accounts: 1000,
-      transactions: 5000,
-      merchants: 150,
-      beneficiaries: 120,
-      devices: 100,
-      fraud_alerts: 11,
-      investigations: 3,
-      investigation_notes: 2,
+      accounts: 120,
+      transactions: 425,
+      merchants: 20,
+      beneficiaries: 20,
+      devices: 24,
+      fraud_alerts: 8,
+      investigations: 5,
+      investigation_notes: 4,
       simulation_runs: 0,
       dataset_metadata: 1,
     }
@@ -61,9 +61,9 @@ export function BranchDataManagementPage() {
             <span>Data Management, Seeding &amp; Firestore Synchronisation</span>
           </h2>
           <p className="text-xs text-slate-400 mt-0.5 max-w-3xl">
-            Manage the synthetic dataset for <strong>Coimbatore Rural Bank – Demo Branch</strong>,
-            inspect Cloud Firestore collection schemas, and expand transaction scale (5,000 to
-            20,000 records).
+            Manage the fresh 425-transaction synthetic dataset for{' '}
+            <strong>Coimbatore Commercial Bank – RS Puram Branch</strong>, wipe and replace Cloud
+            Firestore collections, and adjust transaction scale (400 to 5,000+ records).
           </p>
         </div>
       </div>
@@ -102,10 +102,10 @@ export function BranchDataManagementPage() {
               onChange={(e) => setTxTargetCount(Number(e.target.value))}
               className="h-9 px-3 rounded-lg bg-slate-900 border border-slate-700 text-emerald-400 font-mono text-xs"
             >
-              <option value={5000}>5,000 Transactions (Default Baseline)</option>
-              <option value={10000}>10,000 Transactions (Expanded Scale)</option>
-              <option value={15000}>15,000 Transactions (High Volume)</option>
-              <option value={20000}>20,000 Transactions (Stress Scale)</option>
+              <option value={425}>425 Transactions (Fresh Full-Graph Baseline)</option>
+              <option value={450}>450 Transactions (Expanded Full-Graph)</option>
+              <option value={1000}>1,000 Transactions (Medium Branch)</option>
+              <option value={5000}>5,000 Transactions (Stress Scale)</option>
             </select>
           </div>
         </div>
@@ -207,8 +207,8 @@ export function BranchDataManagementPage() {
               <span>Confirm Reset &amp; Reseed ({txTargetCount.toLocaleString()} Transactions)</span>
             </div>
             <p className="text-slate-300 leading-relaxed">
-              Are you sure you want to reset and reseed{' '}
-              <strong>Coimbatore Rural Bank – Demo Branch</strong> with 1,000 accounts and{' '}
+              Are you sure you want to wipe old records and reseed{' '}
+              <strong>Coimbatore Commercial Bank – RS Puram Branch</strong> with 120 accounts and{' '}
               {txTargetCount.toLocaleString()} transactions?
             </p>
             <div className="flex justify-end gap-2">
@@ -260,11 +260,11 @@ export function BranchDataManagementPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Dataset Version</span>
-              <span className="text-white">{metadata?.version ?? 'v2.4-CBE-RURAL-5000'}</span>
+              <span className="text-white">{metadata?.version ?? 'v3.0-CBE-FRESH-425'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Deterministic Seed</span>
-              <span className="text-white">{metadata?.seed ?? 20261118}</span>
+              <span className="text-white">{metadata?.seed ?? 20261204}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Last Analysis Timestamp</span>
@@ -330,7 +330,7 @@ export function BranchDataManagementPage() {
                   <span>Client &amp; Detector Blocked</span>
                 </div>
               </div>
-              <span className="font-mono font-bold text-xs text-red-300">11 Scenarios</span>
+              <span className="font-mono font-bold text-xs text-red-300">8 Scenarios</span>
             </div>
           </div>
         </div>

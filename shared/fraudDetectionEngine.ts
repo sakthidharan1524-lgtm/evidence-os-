@@ -880,8 +880,7 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
           problemLocationSummary: `Firestore /accounts/${acc.account_id}, /devices/${foreignDevId}, & /transactions (${foreignHighValueTxs.map((t) => t.transaction_id).join(', ')})`,
           affectedCollections: ['/accounts', '/devices', '/transactions'],
           anomalousFieldSummary: `Transactions ${foreignHighValueTxs.map((t) => t.transaction_id).join(', ')} show device_id = ${foreignDevId} (${foreignDev?.primary_location ?? 'Remote Proxy'}) instead of registered_device_id = ${acc.registered_device_id}, draining ₹${totalDrained.toLocaleString('en-IN')}.`,
-          requiredProofOrAction:
-            'Block foreign proxy device DEV-CBE-099, reverse the unauthorized drain transfers, and restore the victim account balance and registered device binding.',
+          requiredProofOrAction: `Block foreign proxy device ${foreignDevId}, reverse the unauthorized drain transfers, and restore the victim account balance and registered device binding.`,
           steps: [
             `Compare /accounts/${acc.account_id}.registered_device_id (${acc.registered_device_id}) against /transactions device_id (${foreignDevId}).`,
             `Verify IP subnet anomaly (${foreignDev?.ip_subnet ?? '185.220.101.0/24'}) on ${foreignHighValueTxs.map((t) => t.transaction_id).join(', ')}.`,
@@ -1012,8 +1011,7 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
           problemLocationSummary: `Firestore /devices/${dev.device_id}, /accounts (${distinctSendersOnDevice.join(', ')}), & /transactions (${coordTxs.map((t) => t.transaction_id).join(', ')})`,
           affectedCollections: ['/devices', '/accounts', '/transactions'],
           anomalousFieldSummary: `Single device ${dev.device_id} (${dev.device_fingerprint}) is bound to ${distinctSendersOnDevice.length} unrelated customer accounts and executed ${coordTxs.length} synchronized transfers to ${coordTxs[0].receiver_account_id}.`,
-          requiredProofOrAction:
-            'Blacklist shared device fingerprint DEV-CBE-098, unlink coordinated accounts, and reverse synchronized transfers.',
+          requiredProofOrAction: `Blacklist shared device fingerprint ${dev.device_id}, unlink coordinated accounts, and reverse synchronized transfers.`,
           steps: [
             `Inspect /devices/${dev.device_id} linked_account_ids (${distinctSendersOnDevice.join(', ')}).`,
             `Verify synchronized timestamps on transactions ${coordTxs.map((t) => t.transaction_id).join(', ')}.`,
@@ -1195,7 +1193,20 @@ export function runFraudDetectionEngine(input: OperationalDatasetInput): FraudAn
     }
   }
 
+  // Ensure every account participating in a detected cluster carries its primary cluster_id
+  const accountPrimaryCluster = new Map<string, string>();
+  for (const cl of clusters) {
+    for (const accId of cl.account_ids) {
+      if (!accountPrimaryCluster.has(accId)) {
+        accountPrimaryCluster.set(accId, cl.cluster_id);
+      }
+    }
+  }
+
   for (const acc of accounts) {
+    if (!acc.cluster_id && accountPrimaryCluster.has(acc.account_id)) {
+      acc.cluster_id = accountPrimaryCluster.get(acc.account_id);
+    }
     const outTxs = outgoingByAccount.get(acc.account_id) ?? [];
     const inTxs = incomingByAccount.get(acc.account_id) ?? [];
     const allAccTxs = [...outTxs, ...inTxs];
@@ -1316,17 +1327,17 @@ export function computeBranchDashboardMetrics(
     alertCountBySeverity[al.severity] = (alertCountBySeverity[al.severity] ?? 0) + 1;
   }
 
-  // Account type distribution
+  // Account type distribution (dynamically computed from active branch accounts)
   const typeOrder: Array<{ key: string; label: string }> = [
-    { key: 'savings', label: 'Savings (600)' },
-    { key: 'salary', label: 'Salary (200)' },
-    { key: 'current', label: 'Current / Business (150)' },
-    { key: 'merchant_settlement', label: 'Merchant Settlement (50)' },
+    { key: 'savings', label: 'Savings' },
+    { key: 'salary', label: 'Salary' },
+    { key: 'current', label: 'Current / Business' },
+    { key: 'merchant_settlement', label: 'Merchant Settlement' },
   ];
   const accountTypeDistribution = typeOrder.map(({ key, label }) => {
     const matching = analysis.accounts.filter((a) => a.account_type === key);
     return {
-      type: label,
+      type: `${label} (${matching.length})`,
       count: matching.length,
       suspiciousCount: matching.filter((a) => a.risk_score >= 60).length,
     };
@@ -1701,7 +1712,11 @@ export function buildBranchGraphPayload(
       addDeviceLinkForTx(tx);
     }
   } else if (viewMode === 'account_investigation') {
-    const focalId = options.accountId || 'ACC-CBE-0108';
+    const focalId =
+      options.accountId ||
+      analysis.alerts[0]?.primary_account_id ||
+      analysis.accounts[0]?.account_id ||
+      'ACC-CBE-0020';
     const maxHops = Math.min(3, Math.max(1, options.hopDepth ?? 1));
     const frontier = new Set<string>([focalId]);
     const visited = new Set<string>([focalId]);
@@ -1754,8 +1769,8 @@ export function buildBranchGraphPayload(
       }
     }
   } else if (viewMode === 'transaction_path') {
-    const srcId = options.sourceAccountId || 'ACC-CBE-0101';
-    const dstId = options.targetAccountId || 'ACC-CBE-0945';
+    const srcId = options.sourceAccountId || 'ACC-CBE-0011';
+    const dstId = options.targetAccountId || 'ACC-CBE-0098';
 
     // BFS directed shortest path / money flow trace up to 5 hops
     const adj = new Map<string, BankTransactionRecord[]>();
@@ -1825,44 +1840,69 @@ export function buildBranchGraphPayload(
       }
     }
   } else {
-    // View A: branch_overview
-    // 1. Include all transactions belonging to any detected Fraud Alert or Suspicious Cluster (plus device & merchant settlement links)
-    const alertTxIds = new Set(analysis.alerts.flatMap((a) => a.related_transaction_ids));
-    const suspiciousTxs = analysis.transactions.filter(
-      (t) => t.is_suspicious || alertTxIds.has(t.transaction_id)
-    );
-    for (const tx of suspiciousTxs) {
-      addAggregatedOrDirectEdge(tx, false);
-      addDeviceLinkForTx(tx);
-    }
-
-    // 2. Include the Legitimate Multi-Week Textile Supply-Chain Cycle (ACC-CBE-0890 -> 0891 -> 0892 -> 0890)
-    // so the whole-branch graph shows both suspicious clusters and verified legitimate trade activity
-    const legitTradeAccs = new Set(['ACC-CBE-0890', 'ACC-CBE-0891', 'ACC-CBE-0892']);
-    for (const tx of analysis.transactions) {
-      if (
-        legitTradeAccs.has(tx.sender_account_id) &&
-        legitTradeAccs.has(tx.receiver_account_id)
-      ) {
-        addAggregatedOrDirectEdge(tx, false);
+    // View A: branch_overview — Full-Fledged Branch Network Graph (supports optional clusterId focus)
+    if (options.clusterId && options.clusterId !== 'ALL') {
+      const targetCluster = analysis.clusters.find((c) => c.cluster_id === options.clusterId);
+      if (targetCluster) {
+        const clusterAccSet = new Set(targetCluster.account_ids);
+        const clusterTxSet = new Set(targetCluster.transaction_ids);
+        for (const tx of analysis.transactions) {
+          if (
+            clusterTxSet.has(tx.transaction_id) ||
+            clusterAccSet.has(tx.sender_account_id) ||
+            clusterAccSet.has(tx.receiver_account_id)
+          ) {
+            addAggregatedOrDirectEdge(tx, false);
+            addDeviceLinkForTx(tx);
+          }
+        }
       }
-    }
+    } else {
+      // 1. Always include all transactions belonging to any detected Fraud Alert or Suspicious Cluster
+      const alertTxIds = new Set(analysis.alerts.flatMap((a) => a.related_transaction_ids));
+      const suspiciousTxs = analysis.transactions.filter(
+        (t) => t.is_suspicious || alertTxIds.has(t.transaction_id)
+      );
+      for (const tx of suspiciousTxs) {
+        addAggregatedOrDirectEdge(tx, false);
+        addDeviceLinkForTx(tx);
+      }
 
-    // 3. Include connected normal commercial transactions directly incident to existing graph nodes
-    // (avoids creating 60 disconnected 2-node floating islands that scatter the layout)
-    const activeNodeIds = new Set(nodesMap.keys());
-    const connectedNormalTxs = [...analysis.transactions]
-      .filter(
-        (t) =>
-          !t.is_suspicious &&
-          t.amount >= 25000 &&
-          (activeNodeIds.has(t.sender_account_id) || activeNodeIds.has(t.receiver_account_id))
-      )
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 22);
+      // 2. Include the Legitimate Multi-Week Commercial Trade Cycle (ACC-CBE-0109 -> 0110 -> 0111 -> 0109)
+      const legitTradeAccs = new Set(['ACC-CBE-0109', 'ACC-CBE-0110', 'ACC-CBE-0111']);
+      for (const tx of analysis.transactions) {
+        if (
+          legitTradeAccs.has(tx.sender_account_id) &&
+          legitTradeAccs.has(tx.receiver_account_id)
+        ) {
+          addAggregatedOrDirectEdge(tx, false);
+        }
+      }
 
-    for (const tx of connectedNormalTxs) {
-      addAggregatedOrDirectEdge(tx, false);
+      // 3. For realistic branch datasets (<= 650 transactions, e.g., our 425-tx fresh dataset),
+      //    render EVERY SINGLE non-self transaction corridor across the entire bank branch so the
+      //    investigator sees the full-fledged branch network (all accounts, merchants, payroll, B2B, and fraud rings).
+      //    For stress-scale datasets (> 650 txs), include up to 240 highest-value connected normal flows.
+      if (analysis.transactions.length <= 650) {
+        for (const tx of analysis.transactions) {
+          if (tx.is_suspicious || alertTxIds.has(tx.transaction_id)) continue;
+          addAggregatedOrDirectEdge(tx, false);
+        }
+      } else {
+        const activeNodeIds = new Set(nodesMap.keys());
+        const connectedNormalTxs = [...analysis.transactions]
+          .filter(
+            (t) =>
+              !t.is_suspicious &&
+              (activeNodeIds.has(t.sender_account_id) || activeNodeIds.has(t.receiver_account_id))
+          )
+          .sort((a, b) => b.amount - a.amount)
+          .slice(0, 240);
+
+        for (const tx of connectedNormalTxs) {
+          addAggregatedOrDirectEdge(tx, false);
+        }
+      }
     }
   }
 
@@ -1917,6 +1957,9 @@ export function buildBranchGraphPayload(
         connectedIds.add(e.target);
       }
       finalNodes = finalNodes.filter((n) => connectedIds.has(n.id));
+    } else {
+      finalNodes = [];
+      finalEdges = [];
     }
   }
 
@@ -1947,6 +1990,19 @@ export function runIsolatedFraudSimulation(
   let expectedAlerts: string[] = [];
   let involvedAccountIds: string[] = [];
 
+  const defaultDeviceId = baseline.devices[0]?.device_id ?? 'DEV-CBE-001';
+  const foreignProxyDeviceId =
+    baseline.devices.find((d) => d.ip_subnet.startsWith('185.'))?.device_id ??
+    baseline.devices[baseline.devices.length - 1]?.device_id ??
+    'DEV-CBE-024';
+
+  const pickAccountId = (preferredId: string, fallbackIndex: number): string => {
+    const found = baseline.accounts.find((a) => a.account_id === preferredId);
+    if (found) return found.account_id;
+    const clamped = Math.min(baseline.accounts.length - 1, Math.max(0, fallbackIndex));
+    return baseline.accounts[clamped]?.account_id ?? preferredId;
+  };
+
   const makeSimTx = (
     idx: number,
     senderId: string,
@@ -1960,129 +2016,140 @@ export function runIsolatedFraudSimulation(
       deviceId?: string;
       status?: 'COMPLETED' | 'REVERSED';
     }
-  ): BankTransactionRecord => ({
-    transaction_id: `SIM-TXN-${String(idx).padStart(3, '0')}`,
-    branch_id: baseline.branch.branch_id,
-    sender_account_id: senderId,
-    receiver_account_id: receiverId,
-    receiver_type: opts?.receiverType ?? 'account',
-    merchant_id: opts?.merchantId ?? '',
-    beneficiary_id: '',
-    amount,
-    currency: 'INR',
-    transaction_type: opts?.merchantId ? 'MERCHANT_PAYMENT' : 'TRANSFER',
-    channel,
-    timestamp: new Date(baseMs + offsetMinutes * 60 * 1000).toISOString(),
-    device_id: opts?.deviceId ?? 'DEV-CBE-050',
-    location: 'Coimbatore - Simulated Sandbox',
-    status: opts?.status ?? 'COMPLETED',
-    balance_before: amount + 85000,
-    balance_after: 85000,
-    risk_score: 0,
-    is_suspicious: false,
-    flag_reasons: [],
-    is_simulated: true,
-  });
+  ): BankTransactionRecord => {
+    const senderAcc = baseline.accounts.find((a) => a.account_id === senderId);
+    return {
+      transaction_id: `SIM-TXN-${String(idx).padStart(3, '0')}`,
+      branch_id: baseline.branch.branch_id,
+      sender_account_id: senderId,
+      receiver_account_id: receiverId,
+      receiver_type: opts?.receiverType ?? 'account',
+      merchant_id: opts?.merchantId ?? '',
+      beneficiary_id: '',
+      amount,
+      currency: 'INR',
+      transaction_type: opts?.merchantId ? 'MERCHANT_PAYMENT' : 'TRANSFER',
+      channel,
+      timestamp: new Date(baseMs + offsetMinutes * 60 * 1000).toISOString(),
+      device_id: opts?.deviceId ?? senderAcc?.registered_device_id ?? defaultDeviceId,
+      location: 'Coimbatore - Simulated Sandbox',
+      status: opts?.status ?? 'COMPLETED',
+      balance_before: amount + 85000,
+      balance_after: 85000,
+      risk_score: 0,
+      is_suspicious: false,
+      flag_reasons: [],
+      is_simulated: true,
+    };
+  };
 
   if (scenarioType === 'mule_network') {
-    scenarioTitle = 'Simulated 6-Feeder Mule Pass-Through Ring (ACC-CBE-0350)';
-    scenarioDescription =
-      'Injects 6 synchronized feeder transfers into ACC-CBE-0350 followed by a 98% immediate IMPS relay to ACC-CBE-0351.';
-    expectedAlerts = ['MULE_ACCOUNT_NETWORK on ACC-CBE-0350 (Critical Risk >= 90)'];
-    involvedAccountIds = [
-      'ACC-CBE-0344', 'ACC-CBE-0345', 'ACC-CBE-0346',
-      'ACC-CBE-0347', 'ACC-CBE-0348', 'ACC-CBE-0349',
-      'ACC-CBE-0350', 'ACC-CBE-0351',
+    const feeders = [
+      pickAccountId('ACC-CBE-0061', 60),
+      pickAccountId('ACC-CBE-0062', 61),
+      pickAccountId('ACC-CBE-0063', 62),
+      pickAccountId('ACC-CBE-0064', 63),
+      pickAccountId('ACC-CBE-0065', 64),
+      pickAccountId('ACC-CBE-0066', 65),
     ];
+    const muleHub = pickAccountId('ACC-CBE-0067', 66);
+    const relayDst = pickAccountId('ACC-CBE-0068', 67);
+
+    scenarioTitle = `Simulated 6-Feeder Mule Pass-Through Ring (${muleHub})`;
+    scenarioDescription = `Injects 6 synchronized feeder transfers into ${muleHub} followed by a 98.5% immediate IMPS relay to ${relayDst}.`;
+    expectedAlerts = [`MULE_ACCOUNT_NETWORK on ${muleHub} (Critical Risk >= 90)`];
+    involvedAccountIds = [...feeders, muleHub, relayDst];
     let sum = 0;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < feeders.length; i++) {
       const amt = 42000 + i * 1500;
       sum += amt;
-      injectedTxs.push(makeSimTx(i + 1, `ACC-CBE-034${4 + i}`, 'ACC-CBE-0350', amt, 'UPI', i * 6));
+      injectedTxs.push(makeSimTx(i + 1, feeders[i], muleHub, amt, 'UPI', i * 6));
     }
     injectedTxs.push(
-      makeSimTx(7, 'ACC-CBE-0350', 'ACC-CBE-0351', Math.round(sum * 0.985), 'IMPS', 45)
+      makeSimTx(7, muleHub, relayDst, Math.round(sum * 0.985), 'IMPS', 45)
     );
   } else if (scenarioType === 'circular_transfer') {
-    scenarioTitle = 'Simulated 3-Hop Rapid Circular Loop (ACC-CBE-0860 → 0861 → 0862 → 0860)';
-    scenarioDescription =
-      'Injects a ₹5.20L round-trip cycle across 3 business accounts completing within 4 hours.';
-    expectedAlerts = ['CIRCULAR_TRANSACTION on ACC-CBE-0860 (Critical Risk >= 90)'];
-    involvedAccountIds = ['ACC-CBE-0860', 'ACC-CBE-0861', 'ACC-CBE-0862'];
+    const a = pickAccountId('ACC-CBE-0096', 95);
+    const b = pickAccountId('ACC-CBE-0097', 96);
+    const c = pickAccountId('ACC-CBE-0100', 99);
+    scenarioTitle = `Simulated 3-Hop Rapid Circular Loop (${a} → ${b} → ${c} → ${a})`;
+    scenarioDescription = `Injects a ₹5.20L round-trip cycle across 3 business accounts completing within 4 hours.`;
+    expectedAlerts = [`CIRCULAR_TRANSACTION on ${a} (Critical Risk >= 90)`];
+    involvedAccountIds = [a, b, c];
     injectedTxs.push(
-      makeSimTx(1, 'ACC-CBE-0860', 'ACC-CBE-0861', 520000, 'NEFT', 0),
-      makeSimTx(2, 'ACC-CBE-0861', 'ACC-CBE-0862', 514000, 'IMPS', 90),
-      makeSimTx(3, 'ACC-CBE-0862', 'ACC-CBE-0860', 509000, 'NEFT', 210)
+      makeSimTx(1, a, b, 520000, 'NEFT', 0),
+      makeSimTx(2, b, c, 514000, 'IMPS', 90),
+      makeSimTx(3, c, a, 509000, 'NEFT', 210)
     );
   } else if (scenarioType === 'transaction_structuring') {
-    scenarioTitle = 'Simulated Sub-₹50,000 Smurfing Burst (ACC-CBE-0480 → ACC-CBE-0905)';
-    scenarioDescription =
-      'Injects 6 consecutive transfers of ₹48,400–₹49,650 within 40 minutes to test threshold structuring detection.';
-    expectedAlerts = ['TRANSACTION_STRUCTURING on ACC-CBE-0480 (Critical Risk >= 85)'];
-    involvedAccountIds = ['ACC-CBE-0480', 'ACC-CBE-0905'];
+    const src = pickAccountId('ACC-CBE-0032', 31);
+    const dst = pickAccountId('ACC-CBE-0112', 111);
+    scenarioTitle = `Simulated Sub-₹50,000 Smurfing Burst (${src} → ${dst})`;
+    scenarioDescription = `Injects 6 consecutive transfers of ₹48,400–₹49,650 within 40 minutes to test threshold structuring detection.`;
+    expectedAlerts = [`TRANSACTION_STRUCTURING on ${src} (Critical Risk >= 85)`];
+    involvedAccountIds = [src, dst];
     for (let i = 0; i < 6; i++) {
-      injectedTxs.push(
-        makeSimTx(i + 1, 'ACC-CBE-0480', 'ACC-CBE-0905', 48400 + i * 250, 'IMPS', i * 6)
-      );
+      injectedTxs.push(makeSimTx(i + 1, src, dst, 48400 + i * 250, 'IMPS', i * 6));
     }
   } else if (scenarioType === 'suspicious_merchant') {
-    scenarioTitle = 'Simulated High-Ticket Merchant Settlement Spike (MER-CBE-085)';
-    scenarioDescription =
-      'Injects 9 high-value midnight POS/UPI settlements (₹96k–₹1.25L) into MER-CBE-085 with 2 reversals.';
-    expectedAlerts = ['SUSPICIOUS_MERCHANT on MER-CBE-085 (Critical Risk >= 85)'];
     const targetMer =
-      baseline.merchants.find((m) => m.merchant_id === 'MER-CBE-085') ?? baseline.merchants[0];
-    involvedAccountIds = [
-      targetMer.settlement_account_id,
-      'ACC-CBE-0520',
-      'ACC-CBE-0521',
-      'ACC-CBE-0522',
+      baseline.merchants.find((m) => m.merchant_id === 'MER-CBE-020') ??
+      baseline.merchants.find((m) => m.risk_score < 60) ??
+      baseline.merchants[0];
+    const payers = [
+      pickAccountId('ACC-CBE-0033', 32),
+      pickAccountId('ACC-CBE-0034', 33),
+      pickAccountId('ACC-CBE-0035', 34),
     ];
-    for (let i = 0; i < 9; i++) {
-      const payer = `ACC-CBE-052${i % 3}`;
+    scenarioTitle = `Simulated High-Ticket Merchant Settlement Spike (${targetMer.merchant_id})`;
+    scenarioDescription = `Injects 9 high-value midnight POS/UPI settlements (₹96k–₹1.25L) into ${targetMer.merchant_id} with 2 reversals.`;
+    expectedAlerts = [`SUSPICIOUS_MERCHANT on ${targetMer.merchant_id} (Critical Risk >= 85)`];
+    involvedAccountIds = [targetMer.settlement_account_id, ...payers];
+    for (let i = 0; i < 11; i++) {
+      const payer = payers[i % payers.length];
       injectedTxs.push(
         makeSimTx(
           i + 1,
           payer,
           targetMer.settlement_account_id,
-          96000 + i * 3500,
+          96000 + i * 2800,
           'POS',
           i * 8,
           {
             receiverType: 'merchant',
             merchantId: targetMer.merchant_id,
-            status: i % 4 === 3 ? 'REVERSED' : 'COMPLETED',
+            status: i >= 9 ? 'REVERSED' : 'COMPLETED',
           }
         )
       );
     }
   } else if (scenarioType === 'velocity_spike') {
-    scenarioTitle = 'Simulated High-Velocity Threshold Burst (ACC-CBE-0590)';
-    scenarioDescription =
-      'Injects 7 rapid IMPS outflows in the ₹46,500–₹49,500 band within 35 minutes from ACC-CBE-0590.';
-    expectedAlerts = ['TRANSACTION_STRUCTURING / High-Velocity Burst on ACC-CBE-0590'];
-    involvedAccountIds = ['ACC-CBE-0590', 'ACC-CBE-0920'];
+    const src = pickAccountId('ACC-CBE-0036', 35);
+    const dst = pickAccountId('ACC-CBE-0112', 111);
+    scenarioTitle = `Simulated High-Velocity Threshold Burst (${src})`;
+    scenarioDescription = `Injects 7 rapid IMPS outflows in the ₹46,800–₹49,200 band within 35 minutes from ${src}.`;
+    expectedAlerts = [`TRANSACTION_STRUCTURING / High-Velocity Burst on ${src}`];
+    involvedAccountIds = [src, dst];
     for (let i = 0; i < 7; i++) {
-      injectedTxs.push(
-        makeSimTx(i + 1, 'ACC-CBE-0590', 'ACC-CBE-0920', 46800 + i * 400, 'IMPS', i * 5)
-      );
+      injectedTxs.push(makeSimTx(i + 1, src, dst, 46800 + i * 400, 'IMPS', i * 5));
     }
   } else {
     // account_takeover
-    scenarioTitle = 'Simulated Foreign-Device Account Takeover Drain (ACC-CBE-0180)';
-    scenarioDescription =
-      'Simulates unrecognized proxy device DEV-CBE-099 taking over ACC-CBE-0180 and executing 3 rapid balance-draining transfers.';
-    expectedAlerts = ['ACCOUNT_TAKEOVER on ACC-CBE-0180 (Critical Risk >= 90)'];
-    involvedAccountIds = ['ACC-CBE-0180', 'ACC-CBE-0945'];
+    const victimId = pickAccountId('ACC-CBE-0008', 7);
+    const dstId = pickAccountId('ACC-CBE-0112', 111);
+    scenarioTitle = `Simulated Foreign-Device Account Takeover Drain (${victimId})`;
+    scenarioDescription = `Simulates unrecognized proxy device ${foreignProxyDeviceId} taking over ${victimId} and executing 3 rapid balance-draining transfers.`;
+    expectedAlerts = [`ACCOUNT_TAKEOVER on ${victimId} (Critical Risk >= 90)`];
+    involvedAccountIds = [victimId, dstId];
     injectedTxs.push(
-      makeSimTx(1, 'ACC-CBE-0180', 'ACC-CBE-0945', 165000, 'Internet banking', 0, {
-        deviceId: 'DEV-CBE-099',
+      makeSimTx(1, victimId, dstId, 165000, 'Internet banking', 0, {
+        deviceId: foreignProxyDeviceId,
       }),
-      makeSimTx(2, 'ACC-CBE-0180', 'ACC-CBE-0945', 158000, 'IMPS', 6, {
-        deviceId: 'DEV-CBE-099',
+      makeSimTx(2, victimId, dstId, 158000, 'IMPS', 6, {
+        deviceId: foreignProxyDeviceId,
       }),
-      makeSimTx(3, 'ACC-CBE-0180', 'ACC-CBE-0945', 149000, 'Internet banking', 13, {
-        deviceId: 'DEV-CBE-099',
+      makeSimTx(3, victimId, dstId, 149000, 'Internet banking', 13, {
+        deviceId: foreignProxyDeviceId,
       })
     );
   }

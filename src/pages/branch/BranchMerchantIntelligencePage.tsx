@@ -76,7 +76,7 @@ export function BranchMerchantIntelligencePage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search MER-CBE-142, category..."
+              placeholder="Search MER-CBE-019, category..."
               className="w-full h-9 pl-8 pr-3 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-xs"
             />
           </div>
@@ -104,7 +104,7 @@ export function BranchMerchantIntelligencePage() {
               Registered Branch Merchants ({filteredMerchants.length})
             </h3>
             <span className="text-[11px] font-mono text-slate-400">
-              Linked to 50 Merchant Settlement Accounts (ACC-CBE-0951..1000)
+              Linked to 8 Merchant Settlement Accounts (ACC-CBE-0113..0120)
             </span>
           </div>
 

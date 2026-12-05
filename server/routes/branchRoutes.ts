@@ -8,6 +8,7 @@
  */
 
 import { Router } from 'express';
+import { DEFAULT_TRANSACTION_COUNT } from '../../shared/branchDatasetGenerator';
 import {
   addNoteToInvestigationCase,
   correctDatasetRecord,
@@ -64,7 +65,9 @@ export function createBranchRouter(): Router {
     const forceReset = Boolean(req.body?.forceReset);
     const seed = typeof req.body?.seed === 'number' ? req.body.seed : undefined;
     const transactionCount =
-      typeof req.body?.transactionCount === 'number' ? req.body.transactionCount : 5000;
+      typeof req.body?.transactionCount === 'number'
+        ? req.body.transactionCount
+        : DEFAULT_TRANSACTION_COUNT;
     const firestoreSynced = Boolean(req.body?.firestoreSynced);
 
     const result = seedOrResetBranchDataset({

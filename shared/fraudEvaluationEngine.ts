@@ -101,10 +101,14 @@ export function evaluateFraudDetectionPerformance(
     };
   });
 
-  // Verify legitimate multi-week trade cycle negative control (ACC-CBE-0870 -> 0871 -> 0872 -> 0870)
+  // Verify legitimate multi-week trade cycle negative control
   const negControlFlagged = groundTruth.legitimateNegativeControlTxIds.filter(
     (id) => txMap.get(id)?.is_suspicious
   );
+  const negAccs = groundTruth.legitimateNegativeControlAccountIds;
+  const negCycleLabel =
+    negAccs.length > 0 ? `${negAccs.join(' → ')} → ${negAccs[0]}` : 'Legitimate Trade Cycle';
+  const totalNegTxs = groundTruth.legitimateNegativeControlTxIds.length;
 
   return {
     evaluatedAt: new Date().toISOString(),
@@ -122,13 +126,12 @@ export function evaluateFraudDetectionPerformance(
     },
     scenarioDetectionBreakdown,
     negativeControlCheck: {
-      description:
-        'Legitimate 37-day recurring agro-supply chain cycle (ACC-CBE-0870 → ACC-CBE-0871 → ACC-CBE-0872 → ACC-CBE-0870)',
+      description: `Legitimate 38-day recurring agro-cotton & textile trade cycle (${negCycleLabel})`,
       passed: negControlFlagged.length === 0,
       detail:
         negControlFlagged.length === 0
-          ? '0 of 3 legitimate recurring commercial cycle transactions were falsely flagged as rapid circular laundering.'
-          : `${negControlFlagged.length} negative control transactions were falsely flagged.`,
+          ? `0 of ${totalNegTxs} legitimate recurring commercial cycle transactions were falsely flagged as rapid circular laundering.`
+          : `${negControlFlagged.length} of ${totalNegTxs} negative control transactions were falsely flagged.`,
     },
   };
 }

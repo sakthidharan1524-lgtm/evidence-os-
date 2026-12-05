@@ -45,6 +45,7 @@ export function BranchOverviewPage() {
     refreshBranchOverview,
     handleSeedDataset,
     navigateToAccountInvestigation,
+    locateAccountOnNetworkGraph,
     navigateToNetworkGraph,
     selectAlertAndHighlightOnGraph,
     setInspectedAlert,
@@ -69,7 +70,7 @@ export function BranchOverviewPage() {
         <div className="text-center space-y-2">
           <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
           <div className="text-sm font-mono">
-            Initializing Coimbatore Rural Bank – Demo Branch Intelligence Network...
+            Initializing Coimbatore Commercial Bank – RS Puram Branch Intelligence Network...
           </div>
         </div>
       </div>
@@ -190,9 +191,9 @@ export function BranchOverviewPage() {
               </h3>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              This will regenerate all 1,000 bank accounts, 5,000 transactions, 150 merchants, 100
+              This will regenerate all 120 bank accounts, 425 transactions, 20 merchants, 24
               synthetic devices, and re-run deterministic graph fraud detection for{' '}
-              <strong>Coimbatore Rural Bank – Demo Branch</strong>.
+              <strong>Coimbatore Commercial Bank – RS Puram Branch</strong>.
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -206,7 +207,7 @@ export function BranchOverviewPage() {
                 type="button"
                 onClick={() => {
                   setConfirmResetOpen(false);
-                  handleSeedDataset(true, 5000);
+                  handleSeedDataset(true, 425);
                 }}
                 className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white"
               >
@@ -296,7 +297,7 @@ export function BranchOverviewPage() {
             {metrics.totalAccounts.toLocaleString()}
           </div>
           <div className="text-[11px] text-slate-400">
-            600 Savings • 200 Salary • 150 Current • 50 Settlement
+            {metrics.accountTypeDistribution.map((d) => d.type).join(' • ')}
           </div>
         </div>
 
@@ -309,7 +310,7 @@ export function BranchOverviewPage() {
             {metrics.totalTransactionsAnalysed.toLocaleString()}
           </div>
           <div className="text-[11px] text-slate-400">
-            90-Day Multi-Channel Branch Ledger
+            60-Day Multi-Channel Branch Ledger
           </div>
         </div>
 
@@ -401,11 +402,10 @@ export function BranchOverviewPage() {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-display font-semibold text-sm text-white">
-                Branch Transaction Volume &amp; Suspicious Activity Timeline (90 Days)
+                Branch Transaction Volume &amp; Suspicious Activity Timeline (60 Days)
               </h3>
               <p className="text-xs text-slate-400">
-                Daily normal vs. flagged transaction counts across Coimbatore Rural Bank – Demo
-                Branch
+                Daily normal vs. flagged transaction counts across {metrics.branch.branch_name}
               </p>
             </div>
           </div>
@@ -642,7 +642,7 @@ export function BranchOverviewPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
-                {metrics.topSuspiciousAccounts.slice(0, 8).map((acc) => (
+                {metrics.topSuspiciousAccounts.slice(0, 10).map((acc) => (
                   <tr key={acc.account_id} className="hover:bg-slate-900/70">
                     <td className="py-2 pr-2 font-mono font-semibold text-emerald-400">
                       {acc.account_id}
@@ -667,14 +667,24 @@ export function BranchOverviewPage() {
                         {acc.risk_score}/100
                       </span>
                     </td>
-                    <td className="py-2 pl-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => navigateToAccountInvestigation(acc.account_id)}
-                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white text-[11px] font-medium transition-colors"
-                      >
-                        Investigate
-                      </button>
+                    <td className="py-2 pl-2 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => locateAccountOnNetworkGraph(acc.account_id)}
+                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[11px] font-semibold transition-colors"
+                          title="Highlight and zoom directly onto this account in the Transaction Network Graph"
+                        >
+                          Locate in Graph
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigateToAccountInvestigation(acc.account_id)}
+                          className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition-colors"
+                        >
+                          Investigate
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

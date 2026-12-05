@@ -42,6 +42,8 @@ const DELETABLE_BRANCH_COLLECTIONS: FirestoreBranchCollectionName[] = [
   'devices',
   'fraud_alerts',
   'investigations',
+  'investigation_notes',
+  'simulation_runs',
 ];
 
 interface BatchWriteOp {
@@ -109,11 +111,11 @@ function buildFirestoreWriteOps(
     docId: `${uid}_BR-CBE-RURAL-01`,
     data: {
       ownerId: uid,
-      dataset_id: 'CBE-RURAL-V2',
+      dataset_id: 'CBE-FRESH-425-V3',
       branch_id: payload.branch.branch_id,
       branch_name: payload.branch.branch_name,
-      version: String(payload.version || 'v2.4').slice(0, 40),
-      seed: Number(payload.seed || 20261118),
+      version: String(payload.version || 'v3.0-CBE-FRESH-425').slice(0, 40),
+      seed: Number(payload.seed || 20261204),
       account_count: payload.accounts.length,
       transaction_count: fullTransactions.length,
       merchant_count: payload.merchants.length,
@@ -376,18 +378,8 @@ export async function syncFullBranchDatasetToFirestore(options?: {
     }
   }
 
-  // Track existing append-only investigation_notes IDs so we never attempt to overwrite them
+  // All 11 collections (including old investigation_notes & simulation_runs) are cleared above before fresh write
   const existingNoteIds = new Set<string>();
-  try {
-    const noteSnap = await getDocs(
-      query(collection(db, 'investigation_notes'), where('ownerId', '==', uid))
-    );
-    for (const d of noteSnap.docs) {
-      existingNoteIds.add(d.id);
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'investigation_notes');
-  }
 
   if (existingRefsToDelete.length > 0) {
     const deleteChunks = Math.ceil(existingRefsToDelete.length / FIRESTORE_BATCH_CHUNK_SIZE);
@@ -486,11 +478,11 @@ export async function executeBranchDatasetSeed(options: {
   firestoreWritten: boolean;
   overview: BranchSeedOverviewResponse;
 }> {
-  const { forceReset = false, transactionCount = 5000, onProgress } = options;
+  const { forceReset = false, transactionCount = 425, onProgress } = options;
   const user = auth.currentUser;
 
   onProgress?.({
-    phase: `Preparing synthetic branch ledger (1,000 accounts, ${transactionCount.toLocaleString()} transactions)...`,
+    phase: `Preparing fresh synthetic branch ledger (120 accounts, ${transactionCount.toLocaleString()} transactions)...`,
     completedBatches: 1,
     totalBatches: 10,
     percent: 10,
@@ -523,11 +515,11 @@ export async function executeBranchDatasetSeed(options: {
   }
 
   onProgress?.({
-    phase: 'Completed dataset update, graph construction, and Cloud Firestore synchronization.',
+    phase: 'Completed dataset update, full-branch graph construction, and Cloud Firestore synchronization.',
     completedBatches: 10,
     totalBatches: 10,
     percent: 100,
-    recordsProcessed: 6370,
+    recordsProcessed: transactionCount + 200,
   });
 
   const baseMessage = String(seedData.message || 'Dataset refreshed.');

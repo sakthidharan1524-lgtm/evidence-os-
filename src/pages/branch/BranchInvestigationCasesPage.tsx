@@ -38,7 +38,7 @@ export function BranchInvestigationCasesPage() {
 
   // New Case Form
   const [newTitle, setNewTitle] = useState<string>('');
-  const [newPrimaryAcc, setNewPrimaryAcc] = useState<string>('ACC-CBE-0108');
+  const [newPrimaryAcc, setNewPrimaryAcc] = useState<string>('ACC-CBE-0020');
   const [newPriority, setNewPriority] = useState<RiskLevel>('Critical');
   const [newSummary, setNewSummary] = useState<string>('');
 

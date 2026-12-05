@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DATASET_SEED,
+  DEFAULT_TRANSACTION_COUNT,
   generateSyntheticBankDataset,
 } from '../../shared/branchDatasetGenerator';
 import { FraudAnalysisOutput, runFraudDetectionEngine } from '../../shared/fraudDetectionEngine';
@@ -149,7 +150,7 @@ describe('Fraud Evaluation Engine — Metrics & Baseline Comparisons', () => {
     });
 
     expect(report.negativeControlCheck.passed).toBe(false);
-    expect(report.negativeControlCheck.detail).toContain('1 negative control');
+    expect(report.negativeControlCheck.detail).toContain('1 of 1 negative control');
   });
 
   it('handles empty datasets and zero-division cases cleanly', () => {
@@ -170,8 +171,8 @@ describe('Fraud Evaluation Engine — Metrics & Baseline Comparisons', () => {
     expect(report.negativeControlCheck.passed).toBe(true);
   });
 
-  it('verifies real end-to-end evaluation metrics on the deterministic Coimbatore Rural Bank dataset', () => {
-    const dataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 5000);
+  it('verifies real end-to-end evaluation metrics on the deterministic 425-tx RS Puram Branch dataset', () => {
+    const dataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, DEFAULT_TRANSACTION_COUNT);
     const analysis = runFraudDetectionEngine({
       branch: dataset.branch,
       accounts: dataset.accounts,
@@ -183,10 +184,11 @@ describe('Fraud Evaluation Engine — Metrics & Baseline Comparisons', () => {
 
     const report = evaluateFraudDetectionPerformance(analysis, dataset.evaluationGroundTruth);
 
-    expect(report.accountsAnalysed).toBe(1000);
-    expect(report.transactionsAnalysed).toBe(5000);
-    expect(report.merchantsAnalysed).toBe(150);
+    expect(report.accountsAnalysed).toBe(120);
+    expect(report.transactionsAnalysed).toBe(425);
+    expect(report.merchantsAnalysed).toBe(20);
     expect(report.negativeControlCheck.passed).toBe(true);
+    expect(report.scenarioDetectionBreakdown).toHaveLength(8);
 
     // Graph engine must meaningfully outperform the naive ₹75k threshold rule
     expect(report.graphEngineMetrics.f1Score).toBeGreaterThan(

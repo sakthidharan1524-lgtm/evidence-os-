@@ -22,11 +22,11 @@ describe('Data Integrity & Anti-Leakage Verification', () => {
   const app = createTestApp();
 
   beforeAll(() => {
-    seedOrResetBranchDataset({ forceReset: true, transactionCount: 5000 });
+    seedOrResetBranchDataset({ forceReset: true, transactionCount: 425 });
   });
 
   afterAll(() => {
-    seedOrResetBranchDataset({ forceReset: true, transactionCount: 5000 });
+    seedOrResetBranchDataset({ forceReset: true, transactionCount: 425 });
   });
 
   it('proves operational detection engine never imports or reads ground-truth labels', () => {
@@ -43,7 +43,7 @@ describe('Data Integrity & Anti-Leakage Verification', () => {
   });
 
   it('produces bit-identical detection and evaluation metrics across repeated runs', () => {
-    const dataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 5000);
+    const dataset = generateSyntheticBankDataset(DEFAULT_DATASET_SEED, 425);
     const operationalInput = {
       branch: dataset.branch,
       accounts: dataset.accounts,

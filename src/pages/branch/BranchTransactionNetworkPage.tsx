@@ -28,7 +28,7 @@ const VIEW_MODES: Array<{
   {
     id: 'branch_overview',
     label: '1. Branch Overview Graph (Whole Network)',
-    description: 'All 11 fraud clusters, merchant settlements, devices & 1-hop branch context',
+    description: 'All 120 accounts, 20 merchants, fraud clusters, devices & full 425-tx branch flows',
     icon: <Network className="w-4 h-4" />,
   },
   {
@@ -53,6 +53,7 @@ const VIEW_MODES: Array<{
 
 export function BranchTransactionNetworkPage() {
   const {
+    metrics,
     clusters,
     alerts,
     graphViewMode,
@@ -80,6 +81,7 @@ export function BranchTransactionNetworkPage() {
     setGraphHighlight,
     clearGraphHighlight,
     selectAlertAndHighlightOnGraph,
+    locateAccountOnNetworkGraph,
     navigateToAccountInvestigation,
     setInspectedAlert,
     setInspectedTransactionId,
@@ -88,6 +90,11 @@ export function BranchTransactionNetworkPage() {
     handleCorrectDatasetRecord,
     handleCreateCaseFromAlert,
   } = useBranchIntelligence();
+
+  const topSuspiciousAccounts = useMemo(
+    () => (metrics?.topSuspiciousAccounts ?? []).slice(0, 10),
+    [metrics]
+  );
 
   const [ledgerFilterMode, setLedgerFilterMode] = useState<'all_graph' | 'suspicious_only' | 'highlighted_only'>('all_graph');
   const [correctingEdgeId, setCorrectingEdgeId] = useState<string | null>(null);
@@ -155,7 +162,7 @@ export function BranchTransactionNetworkPage() {
                 GRAPH INTELLIGENCE & DATASET REMEDIATION ENGINE
               </span>
               <span className="text-xs text-slate-500">
-                Coimbatore Rural Bank – Demo Branch (100% Dataset-Synchronized Topology)
+                {metrics?.branch.branch_name || 'Coimbatore Commercial Bank – RS Puram Branch'} (100% Dataset-Synchronized Topology)
               </span>
             </div>
             <h2 className="text-lg font-bold text-slate-900 mt-1">
@@ -196,7 +203,12 @@ export function BranchTransactionNetworkPage() {
               <button
                 key={m.id}
                 type="button"
-                onClick={() => setGraphViewMode(m.id)}
+                onClick={() => {
+                  if (m.id === 'account_investigation' || m.id === 'transaction_path') {
+                    clearGraphHighlight();
+                  }
+                  setGraphViewMode(m.id);
+                }}
                 className={`text-left p-3 rounded-lg border transition-all ${
                   active
                     ? 'bg-emerald-950 text-white border-emerald-900 shadow-xs'
@@ -244,7 +256,7 @@ export function BranchTransactionNetworkPage() {
               type="text"
               value={graphSearchQuery}
               onChange={(e) => setGraphSearchQuery(e.target.value)}
-              placeholder="Filter ACC-CBE-0108, MER-CBE-142..."
+              placeholder="Filter ACC-CBE-0020, MER-CBE-019..."
               className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 w-52 focus:outline-none focus:border-emerald-700"
             />
           </div>
@@ -277,7 +289,7 @@ export function BranchTransactionNetworkPage() {
                   type="text"
                   value={graphFocalAccountId}
                   onChange={(e) => setGraphFocalAccountId(e.target.value.toUpperCase())}
-                  placeholder="ACC-CBE-0108"
+                  placeholder="ACC-CBE-0020"
                   className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs font-mono font-semibold text-slate-900 w-36"
                 />
               </div>
@@ -298,24 +310,28 @@ export function BranchTransactionNetworkPage() {
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-1">
-                <span className="text-slate-400">Presets:</span>
-                {['ACC-CBE-0108', 'ACC-CBE-0812', 'ACC-CBE-0305', 'ACC-CBE-0045', 'ACC-CBE-0995'].map(
-                  (preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setGraphFocalAccountId(preset)}
-                      className={`px-2 py-0.5 rounded text-[11px] font-mono border ${
-                        graphFocalAccountId === preset
-                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold'
-                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {preset}
-                    </button>
-                  )
-                )}
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="text-slate-400">Top Suspicious:</span>
+                {(topSuspiciousAccounts.length > 0
+                  ? topSuspiciousAccounts.slice(0, 8).map((a) => a.account_id)
+                  : ['ACC-CBE-0094', 'ACC-CBE-0020', 'ACC-CBE-0102', 'ACC-CBE-0101', 'ACC-CBE-0093', 'ACC-CBE-0078']
+                ).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      clearGraphHighlight();
+                      setGraphFocalAccountId(preset);
+                    }}
+                    className={`px-2 py-0.5 rounded text-[11px] font-mono border ${
+                      graphFocalAccountId === preset
+                        ? 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
               </div>
             </>
           )}
@@ -347,32 +363,32 @@ export function BranchTransactionNetworkPage() {
                 <button
                   type="button"
                   onClick={() => {
+                    setGraphSourceAccountId('ACC-CBE-0011');
+                    setGraphTargetAccountId('ACC-CBE-0098');
+                  }}
+                  className="px-2 py-0.5 rounded text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono"
+                >
+                  Mule Ring #1 (0011 → 0020 → 0098)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGraphSourceAccountId('ACC-CBE-0071');
+                    setGraphTargetAccountId('ACC-CBE-0099');
+                  }}
+                  className="px-2 py-0.5 rounded text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono"
+                >
+                  Salary Mule #2 (0071 → 0078 → 0099)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     setGraphSourceAccountId('ACC-CBE-0101');
-                    setGraphTargetAccountId('ACC-CBE-0945');
+                    setGraphTargetAccountId('ACC-CBE-0104');
                   }}
                   className="px-2 py-0.5 rounded text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono"
                 >
-                  Mule Funnel #1 (0101 → 0108 → 0945)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGraphSourceAccountId('ACC-CBE-0201');
-                    setGraphTargetAccountId('ACC-CBE-0962');
-                  }}
-                  className="px-2 py-0.5 rounded text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono"
-                >
-                  Mule Funnel #2 (0201 → 0216 → 0962)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGraphSourceAccountId('ACC-CBE-0840');
-                    setGraphTargetAccountId('ACC-CBE-0843');
-                  }}
-                  className="px-2 py-0.5 rounded text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono"
-                >
-                  4-Hop Loop (0840 → 0843)
+                  4-Hop Loop (0101 → 0104)
                 </button>
               </div>
             </>
@@ -389,9 +405,9 @@ export function BranchTransactionNetworkPage() {
               <option value="UPI">UPI</option>
               <option value="IMPS">IMPS</option>
               <option value="NEFT">NEFT</option>
-              <option value="RTGS">RTGS</option>
               <option value="POS">POS</option>
               <option value="ATM">ATM</option>
+              <option value="Internet banking">Internet banking</option>
             </select>
 
             <select
@@ -423,56 +439,116 @@ export function BranchTransactionNetworkPage() {
             onCorrectDatasetRecord={handleCorrectDatasetRecord}
           />
 
-          {/* Quick Cluster & Loop Locator Strip under the Graph */}
-          <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-xs">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                <Crosshair className="w-3.5 h-3.5 text-emerald-800" />
-                Quick Whole-Graph Topology Locator (Click any cluster or loop to highlight inside whole graph)
-              </span>
-              {graphHighlight && (
-                <button
-                  type="button"
-                  onClick={clearGraphHighlight}
-                  className="text-[11px] font-semibold text-emerald-800 hover:underline"
-                >
-                  Show All Unfaded
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {alerts.map((al) => {
-                const isSelected = graphHighlight?.id === al.alert_id;
-                const isResolved = al.status === 'RESOLVED' || al.status === 'DISMISSED';
-                return (
-                  <button
-                    key={al.alert_id}
-                    type="button"
-                    onClick={() => selectAlertAndHighlightOnGraph(al)}
-                    className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-all inline-flex items-center gap-1.5 ${
-                      isSelected
-                        ? 'bg-emerald-900 text-white border-emerald-950 shadow-2xs'
-                        : isResolved
-                        ? 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100'
-                        : al.severity === 'Critical'
-                        ? 'bg-red-50/70 text-red-900 border-red-200 hover:bg-red-100/80'
-                        : 'bg-amber-50/70 text-amber-900 border-amber-200 hover:bg-amber-100/80'
-                    }`}
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        isResolved
-                          ? 'bg-emerald-500'
+          {/* Quick Top Suspicious Accounts & Cluster Locator Strip under the Graph */}
+          <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-xs space-y-3">
+            {/* Row 1: All Top 10 Suspicious Accounts Requiring Investigation (Synced 1:1 with Branch Overview) */}
+            {topSuspiciousAccounts.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
+                    Top Suspicious Accounts Requiring Investigation (Click to Locate &amp; Zoom inside Network)
+                  </span>
+                  {graphHighlight && (
+                    <button
+                      type="button"
+                      onClick={clearGraphHighlight}
+                      className="text-[11px] font-semibold text-emerald-800 hover:underline"
+                    >
+                      Show Whole Network Unfaded
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {topSuspiciousAccounts.map((acc) => {
+                    const isFocused =
+                      graphHighlight?.id === acc.account_id ||
+                      (graphViewMode === 'account_investigation' &&
+                        graphFocalAccountId === acc.account_id);
+                    return (
+                      <button
+                        key={acc.account_id}
+                        type="button"
+                        onClick={() =>
+                          locateAccountOnNetworkGraph(acc.account_id, {
+                            viewMode:
+                              graphViewMode === 'account_investigation'
+                                ? 'account_investigation'
+                                : graphViewMode === 'suspicious_network'
+                                ? 'suspicious_network'
+                                : 'branch_overview',
+                            navigateToGraph: false,
+                          })
+                        }
+                        title={`Highlight ${acc.account_id} (${acc.customer_name}) and its connected counterparties inside this graph`}
+                        className={`px-2 py-1 rounded text-[11px] font-semibold border transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                          isFocused
+                            ? 'bg-emerald-900 text-white border-emerald-950 shadow-2xs'
+                            : 'bg-red-50/70 text-red-900 border-red-200 hover:bg-red-100'
+                        }`}
+                      >
+                        <span className="font-mono text-[10px] font-bold">{acc.account_id}</span>
+                        <span className="truncate max-w-[125px] font-normal">
+                          {acc.customer_name}
+                        </span>
+                        <span
+                          className={`px-1 rounded text-[10px] font-mono font-bold ${
+                            isFocused
+                              ? 'bg-emerald-700 text-emerald-100'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          {acc.risk_score}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Row 2: Alert / Cluster Whole-Graph Topology Locator */}
+            <div className="pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Crosshair className="w-3.5 h-3.5 text-emerald-800" />
+                  Fraud Ring &amp; Alert Cluster Locator (Click any detected cluster to highlight its full ring)
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {alerts.map((al) => {
+                  const isSelected = graphHighlight?.id === al.alert_id;
+                  const isResolved = al.status === 'RESOLVED' || al.status === 'DISMISSED';
+                  return (
+                    <button
+                      key={al.alert_id}
+                      type="button"
+                      onClick={() => selectAlertAndHighlightOnGraph(al)}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold border transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                        isSelected
+                          ? 'bg-emerald-900 text-white border-emerald-950 shadow-2xs'
+                          : isResolved
+                          ? 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100'
                           : al.severity === 'Critical'
-                          ? 'bg-red-600'
-                          : 'bg-amber-600'
+                          ? 'bg-red-50/70 text-red-900 border-red-200 hover:bg-red-100/80'
+                          : 'bg-amber-50/70 text-amber-900 border-amber-200 hover:bg-amber-100/80'
                       }`}
-                    />
-                    <span className="font-mono text-[10px]">{al.primary_account_id}</span>
-                    <span>• {al.category_label}</span>
-                  </button>
-                );
-              })}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isResolved
+                            ? 'bg-emerald-500'
+                            : al.severity === 'Critical'
+                            ? 'bg-red-600'
+                            : 'bg-amber-600'
+                        }`}
+                      />
+                      <span className="font-mono text-[10px]">{al.primary_account_id}</span>
+                      <span>• {al.category_label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

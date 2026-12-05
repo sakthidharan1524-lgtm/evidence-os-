@@ -1,16 +1,17 @@
 /**
- * EvidenceOS — Deterministic Synthetic Bank Branch Dataset Generator
- * Generates the simulated "Coimbatore Rural Bank – Demo Branch" environment:
- * - 1,000 Bank Accounts (600 savings, 200 salary, 150 current, 50 merchant settlement)
- * - 150 Merchants
- * - 100 Synthetic Devices
- * - 120 Beneficiaries
- * - 5,000 Financial Transactions (expandable to 10,000-20,000) across 90 days
+ * EvidenceOS — Deterministic Synthetic Bank Branch Dataset Generator (v3.0 Fresh 425-Tx Baseline)
+ * Generates the simulated "Coimbatore Commercial Bank – RS Puram Branch" environment:
+ * - 120 Bank Accounts (68 savings, 24 salary, 20 current, 8 merchant settlement)
+ * - 20 Merchants
+ * - 24 Synthetic Devices
+ * - 20 Beneficiaries
+ * - 425 Financial Transactions (configurable 400–20,000) across a 60-day commercial window
  *
  * CRITICAL INTEGRITY RULE:
  * All operational records are emitted with neutral risk_score=0, is_suspicious=false, flag_reasons=[].
  * Ground-truth scenario labels are returned in a separate `evaluationGroundTruth` object that is
  * NEVER passed to the Fraud Detection Engine.
+ * All records are synthetic demonstration data and do not represent real banking customers.
  */
 
 import {
@@ -29,9 +30,19 @@ import {
 } from './branchIntelligenceTypes';
 
 export const DEMO_BRANCH_ID = 'BR-CBE-RURAL-01';
-export const DEMO_BRANCH_NAME = 'Coimbatore Rural Bank – Demo Branch';
-export const DEMO_DATASET_VERSION = 'v2.4-CBE-RURAL-5000';
-export const DEFAULT_DATASET_SEED = 20261118;
+export const DEMO_BRANCH_NAME = 'Coimbatore Commercial Bank – RS Puram Branch';
+export const DEMO_DATASET_VERSION = 'v3.0-CBE-FRESH-425';
+export const DEFAULT_DATASET_SEED = 20261204;
+export const DEFAULT_TRANSACTION_COUNT = 425;
+
+export const LEGIT_NEGATIVE_CONTROL_ACCOUNTS = [
+  'ACC-CBE-0109',
+  'ACC-CBE-0110',
+  'ACC-CBE-0111',
+] as const;
+
+export const SHARED_EMULATOR_DEVICE_ID = 'DEV-CBE-023';
+export const FOREIGN_PROXY_DEVICE_ID = 'DEV-CBE-024';
 
 class Mulberry32PRNG {
   private state: number;
@@ -57,63 +68,115 @@ class Mulberry32PRNG {
 }
 
 const FIRST_NAMES = [
-  'Karthik', 'Senthil', 'Murugan', 'Anitha', 'Kavitha', 'Ramesh', 'Suresh', 'Lakshmi',
-  'Prakash', 'Saravanan', 'Deepa', 'Meenakshi', 'Vignesh', 'Arun', 'Nandhini', 'Priya',
-  'Gokul', 'Dinesh', 'Balamurugan', 'Revathi', 'Selvam', 'Muthu', 'Sathish', 'Divya',
-  'Rajesh', 'Mohan', 'Gayathri', 'Harish', 'Janani', 'Kumaran', 'Naveen', 'Pavithra',
-  'Radhakrishnan', 'Shanmugam', 'Thangavel', 'Uma', 'Vasudevan', 'Yogesh', 'Abirami', 'Bharathi',
+  'Aravind', 'Bhuvaneswari', 'Chandrasekar', 'Dharani', 'Elangovan', 'Gowtham', 'Hemalatha',
+  'Ilango', 'Jeyanthi', 'Kalaiselvan', 'Logeswari', 'Manikandan', 'Nithya', 'Oviya',
+  'Palanisamy', 'Raghuram', 'Sandhya', 'Tamilselvan', 'Udhayakumar', 'Vidya', 'Yuvraj',
+  'Subramanian', 'Keerthana', 'Pradeep', 'Aishwarya', 'Kandasamy', 'Malathi', 'Natarajan',
+  'Preethi', 'Sivakumar', 'Thenmozhi', 'Venkatesh', 'Madhavan', 'Chitra', 'Ganesan',
+  'Indira', 'Jayakumar', 'Karpagam', 'Mahendran', 'Parvathi',
 ] as const;
 
 const LAST_NAMES = [
-  'Subramanian', 'Gounder', 'Natarajan', 'Palanisamy', 'Ramasamy', 'Krishnamurthy', 'Sundaram',
-  'Velusamy', 'Chinnasamy', 'Arumugam', 'Kandasamy', 'Muthusamy', 'Rangasamy', 'Sivakumar',
-  'Venkatesan', 'Balasubramanian', 'Govindaraj', 'Devaraj', 'Periyasamy', 'Duraisamy',
-] as const;
-
-const BUSINESS_PREFIXES = [
-  'Kovai', 'Kongu', 'Noyyal', 'Siruvani', 'Marudhamalai', 'Pollachi', 'Anamalai', 'Nilgiri',
-  'TexValley', 'Kurinji', 'Bharath', 'Sakthi', 'Bannari', 'Velliangiri', 'Cheran',
-] as const;
-
-const BUSINESS_SUFFIXES = [
-  'Textiles & Spinning Mills', 'Agro Traders', 'Foundry & Castings', 'Pumps & Motors',
-  'Coir Exports', 'Poultry Farms', 'Cotton Ginning Press', 'Dairy & Milk Products',
-  'Auto Components', 'Transport & Logistics', 'Turmeric & Spice Mandi', 'Engineering Works',
-] as const;
-
-const MERCHANT_CATEGORIES = [
-  'Agri Inputs & Fertilizers', 'Textile Wholesale', 'Retail Supermarket', 'Fuel & Petroleum Station',
-  'Gold & Jewellery Bullion', 'Pump & Motor Spares', 'Medical & Pharmacy', 'Hardware & Electricals',
-  'Logistics & Freight', 'Produce & Coconut Mandi', 'Electronics & Mobile Store', 'Dairy & Cold Chain',
-] as const;
-
-const COIMBATORE_LOCATIONS = [
-  'Coimbatore - RS Puram', 'Coimbatore - Gandhipuram', 'Coimbatore - Peelamedu',
-  'Coimbatore - Saravanampatti', 'Pollachi Market Road', 'Mettupalayam Main Rd',
-  'Sulur Industrial Belt', 'Annur Textile Park', 'Perur Bypass', 'Kinathukadavu Junction',
-  'Karamadai Town', 'Thondamuthur Agro Hub',
+  'Balasubramanian', 'Krishnamoorthy', 'Nallusamy', 'Ramasamy', 'Soundararajan',
+  'Velusamy', 'Chinnasamy', 'Perumal', 'Arumugam', 'Marimuthu', 'Thirumalai',
+  'Sengottaiyan', 'Kuppusamy', 'Gopalakrishnan', 'Venkatachalam', 'Somasundaram',
+  'Ponnusamy', 'Nachimuthu', 'Chelladurai', 'Rajendran',
 ] as const;
 
 const OCCUPATIONS_SAVINGS = [
-  'Agricultural Landowner', 'Dairy Farmer', 'Powerloom Weaver', 'Coconut Grove Cultivator',
-  'Small Shopkeeper', 'Retired Teacher', 'Self-Employed Artisan', 'Transport Driver',
-  'Horticulture Grower', 'Poultry Farm Supervisor',
+  'Coconut Grove Farmer', 'Handloom Weaver', 'Dairy Co-op Member', 'Retail Kirana Owner',
+  'Tailoring Workshop', 'Auto-Rickshaw Fleet Owner', 'Retired State Teacher', 'Postgraduate Student',
+  'Independent Accountant', 'Pharmacy Assistant', 'Poultry Farm Operator', 'Home Bakery Proprietor',
 ] as const;
 
 const OCCUPATIONS_SALARY = [
-  'CNC Machine Operator', 'Textile Mill Supervisor', 'Foundry Technician', 'Pump Assembly Engineer',
-  'Rural School Teacher', 'Primary Health Nurse', 'Cooperative Clerk', 'Logistics Coordinator',
-  'IT Support Analyst', 'Quality Inspector',
+  'Senior Software Engineer', 'Spinning Mill Floor Supervisor', 'Staff Nurse – KMCH',
+  'Polytechnic Assistant Professor', 'Precision Foundry Engineer', 'Regional Sales Executive',
+  'Hospital Lab Technologist', 'EV Component Quality Lead', 'Logistics Coordinator',
+] as const;
+
+const CURRENT_BUSINESS_NAMES = [
+  'RS Puram Cotton Yarn Traders',
+  'Noyyal Precision Pumps Pvt Ltd',
+  'Marudhamalai Agro Exports',
+  'Siruvani Cold Chain Logistics',
+  'Kongu Foundry & Castings',
+  'Velliangiri Solar EPC Solutions',
+  'Peelamedu CNC Automations',
+  'Pollachi Coir & Fibre Mills',
+  'Avinashi Knitwear Sourcing',
+  'Mettupalayam Spice Auctions',
+  'Erode Turmeric Processing Co.',
+  'Singanallur Steel Fabricators',
+  'Ganapathy Electrical Motors',
+  'Saravanampatti Medical Depot',
+  'Udumalpet Wind Energy Spares',
+  'Sulur Packaging Industries',
+  'Coimbatore Cotton Growers Co-op',
+  'Pollachi Spinning Mills',
+  'Tiruppur Export Apparel House',
+  'Kovai Industrial Bearings Ltd',
+] as const;
+
+const MERCHANT_DIRECTORY: ReadonlyArray<{
+  name: string;
+  category: string;
+  city: string;
+  settlementIndex: number;
+}> = [
+  { name: 'Annapoorna Veg Kitchen – RS Puram', category: 'Restaurant & Dining', city: 'Coimbatore', settlementIndex: 0 },
+  { name: 'Kovai Pazhamudir Nilayam', category: 'Fresh Groceries', city: 'Coimbatore', settlementIndex: 0 },
+  { name: 'Ganga Medical & Diagnostics', category: 'Healthcare & Pharmacy', city: 'Peelamedu', settlementIndex: 1 },
+  { name: 'Sri Murugan Silk Emporium', category: 'Textiles & Apparel', city: 'Coimbatore', settlementIndex: 1 },
+  { name: 'Brookefields Mobility Hub', category: 'Fuel & EV Charging', city: 'Coimbatore', settlementIndex: 2 },
+  { name: 'Pollachi Agro Seeds & Fertilisers', category: 'Agricultural Supplies', city: 'Pollachi', settlementIndex: 2 },
+  { name: 'Peelamedu Tech & Peripherals', category: 'Electronics & IT', city: 'Peelamedu', settlementIndex: 3 },
+  { name: 'Tiruppur Cotton Garment Mart', category: 'Wholesale Apparel', city: 'Tiruppur', settlementIndex: 3 },
+  { name: 'Mettupalayam Spice Bazaar', category: 'Wholesale Produce', city: 'Mettupalayam', settlementIndex: 4 },
+  { name: 'Avinashi Hardware & Tools', category: 'Industrial Hardware', city: 'Avinashi', settlementIndex: 4 },
+  { name: 'Saravanampatti Supermart', category: 'Supermarket', city: 'Saravanampatti', settlementIndex: 5 },
+  { name: 'Ganapathy Pump Spares Depot', category: 'Machinery Parts', city: 'Ganapathy', settlementIndex: 5 },
+  { name: 'Singanallur Dairy & Sweets', category: 'Food & Bakery', city: 'Singanallur', settlementIndex: 0 },
+  { name: 'Race Course Opticals & Care', category: 'Healthcare & Opticals', city: 'Coimbatore', settlementIndex: 1 },
+  { name: 'Sulur Highway Diesel Point', category: 'Fuel Station', city: 'Sulur', settlementIndex: 2 },
+  { name: 'Erode Handloom Co-op Outlet', category: 'Textiles & Handloom', city: 'Erode', settlementIndex: 3 },
+  { name: 'Kovai Books & Academic Press', category: 'Education & Stationery', city: 'Coimbatore', settlementIndex: 4 },
+  { name: 'Nilgiri Tea & Coffee Roasters', category: 'Specialty Food Retail', city: 'Coonoor', settlementIndex: 5 },
+  { name: 'Kongu Bullion & Gold Exports', category: 'Bullion & High-Value Goods', city: 'Coimbatore', settlementIndex: 6 },
+  { name: 'Nilgiri Heavy Machinery & Spares', category: 'Industrial Equipment', city: 'Coimbatore', settlementIndex: 7 },
+];
+
+const CITIES = [
+  'Coimbatore',
+  'Peelamedu',
+  'RS Puram',
+  'Pollachi',
+  'Tiruppur',
+  'Mettupalayam',
+  'Avinashi',
+  'Saravanampatti',
+  'Sulur',
+  'Erode',
 ] as const;
 
 const EXTERNAL_BANKS = [
-  { name: 'Tamilnad Mercantile Bank', ifsc: 'TMBL000' },
-  { name: 'Karur Vysya Bank', ifsc: 'KVBL000' },
-  { name: 'City Union Bank', ifsc: 'CIUB000' },
-  { name: 'Canara Bank Regional', ifsc: 'CNRB000' },
-  { name: 'Indian Overseas Bank', ifsc: 'IOBA000' },
-  { name: 'State Bank of India', ifsc: 'SBIN000' },
+  { name: 'State Bank of India', ifscPrefix: 'SBIN0' },
+  { name: 'HDFC Bank', ifscPrefix: 'HDFC0' },
+  { name: 'ICICI Bank', ifscPrefix: 'ICIC0' },
+  { name: 'Indian Bank', ifscPrefix: 'IDIB0' },
+  { name: 'Canara Bank', ifscPrefix: 'CNRB0' },
+  { name: 'Karur Vysya Bank', ifscPrefix: 'KVBL0' },
+  { name: 'Axis Bank', ifscPrefix: 'UTIB0' },
 ] as const;
+
+const DEVICE_SPECS: ReadonlyArray<{ type: DeviceRecord['device_type']; os: string }> = [
+  { type: 'Android Mobile', os: 'Android 14' },
+  { type: 'Android Mobile', os: 'Android 15' },
+  { type: 'iOS Mobile', os: 'iOS 18.1' },
+  { type: 'Web Browser', os: 'Chrome 130 / Windows 11' },
+  { type: 'POS Terminal', os: 'Verifone Embedded 5.2' },
+  { type: 'ATM Terminal', os: 'NCR APTRA 8.4' },
+];
 
 export interface GeneratedBranchDataset {
   branch: BankBranchRecord;
@@ -133,123 +196,154 @@ export interface GeneratedBranchDataset {
 }
 
 function padId(prefix: string, num: number, width: number): string {
-  return `${prefix}${String(num).padStart(width, '0')}`;
+  return `${prefix}-${String(num).padStart(width, '0')}`;
 }
 
 export function generateSyntheticBankDataset(
   seed: number = DEFAULT_DATASET_SEED,
-  targetTransactionCount: number = 5000
+  targetTransactionCount: number = DEFAULT_TRANSACTION_COUNT
 ): GeneratedBranchDataset {
   const rng = new Mulberry32PRNG(seed);
-  const totalTxCount = Math.max(5000, Math.min(20000, targetTransactionCount));
+  const txTarget = Math.max(400, Math.min(20000, Math.floor(targetTransactionCount)));
 
-  // Base 90-day timeline: 2026-08-15T00:00:00Z to 2026-11-12T23:59:59Z
-  const startEpochMs = Date.UTC(2026, 7, 15, 4, 0, 0);
-  const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+  // 60-day realistic commercial banking window: Oct 5, 2026 to Dec 4, 2026
+  const WINDOW_START_MS = Date.UTC(2026, 9, 5, 4, 0, 0);
+  const DAY_MS = 24 * 3600 * 1000;
+  const HOUR_MS = 3600 * 1000;
+  const MIN_MS = 60 * 1000;
 
-  // 1. Generate 100 Synthetic Devices (DEV-CBE-001 to DEV-CBE-100)
+  const isoAt = (dayOffset: number, hourUtc: number, minute: number, second = 0): string =>
+    new Date(
+      WINDOW_START_MS + dayOffset * DAY_MS + hourUtc * HOUR_MS + minute * MIN_MS + second * 1000
+    ).toISOString();
+
+  // ============================================================================
+  // 1. GENERATE 24 SYNTHETIC DEVICES (DEV-CBE-001..024)
+  // ============================================================================
   const devices: DeviceRecord[] = [];
-  const deviceTypes: DeviceRecord['device_type'][] = [
-    'Android Mobile', 'Android Mobile', 'Android Mobile', 'iOS Mobile', 'Web Browser', 'POS Terminal', 'ATM Terminal',
-  ];
-
-  for (let i = 1; i <= 100; i++) {
-    const devId = padId('DEV-CBE-', i, 3);
-    const isHighRiskProxy = i >= 98;
-    const dType = i === 98 ? 'Android Mobile' : i === 99 ? 'Web Browser' : rng.pick(deviceTypes);
-    const osVersion =
-      dType === 'Android Mobile'
-        ? `Android ${rng.nextInt(12, 15)}.0`
-        : dType === 'iOS Mobile'
-        ? `iOS ${rng.nextInt(16, 18)}.2`
-        : dType === 'Web Browser'
-        ? 'Chrome 130 / Linux x86_64'
-        : dType === 'POS Terminal'
-        ? 'Ingenico POS OS v4.8'
-        : 'NCR SelfServ ATM v6.1';
-
-    devices.push({
-      device_id: devId,
-      branch_id: DEMO_BRANCH_ID,
-      device_fingerprint: `FP-${seed.toString(16).toUpperCase()}-${padId('', i * 7919, 6)}`,
-      device_type: dType,
-      os_version: osVersion,
-      ip_subnet: isHighRiskProxy
-        ? `185.220.${100 + (i - 98)}.0/24`
-        : `103.${42 + (i % 15)}.${10 + (i % 80)}.0/24`,
-      primary_location:
-        i === 99
-          ? 'Remote Proxy / Unverified NCR Hub'
-          : i === 98
-          ? 'Emulator Cluster / Coimbatore North'
-          : rng.pick(COIMBATORE_LOCATIONS),
-      linked_account_count: 0,
-      linked_account_ids: [],
-      risk_score: 0,
-    });
+  for (let i = 1; i <= 24; i++) {
+    const devId = padId('DEV-CBE', i, 3);
+    if (devId === SHARED_EMULATOR_DEVICE_ID) {
+      devices.push({
+        device_id: devId,
+        branch_id: DEMO_BRANCH_ID,
+        device_fingerprint: 'FP-EMU-X904-SHRD',
+        device_type: 'Android Mobile',
+        os_version: 'Android 13 (Emulator)',
+        ip_subnet: '103.88.142.0/24',
+        primary_location: 'Tiruppur Shared Hub, TN',
+        linked_account_count: 6,
+        linked_account_ids: [],
+        risk_score: 0,
+      });
+    } else if (devId === FOREIGN_PROXY_DEVICE_ID) {
+      devices.push({
+        device_id: devId,
+        branch_id: DEMO_BRANCH_ID,
+        device_fingerprint: 'FP-PRX-FRA-7712',
+        device_type: 'Web Browser',
+        os_version: 'Linux Headless / Proxy',
+        ip_subnet: '185.220.101.0/24',
+        primary_location: 'Frankfurt Exit Proxy (Foreign)',
+        linked_account_count: 0,
+        linked_account_ids: [],
+        risk_score: 0,
+      });
+    } else {
+      const spec = DEVICE_SPECS[(i - 1) % DEVICE_SPECS.length];
+      const city = CITIES[(i - 1) % CITIES.length];
+      devices.push({
+        device_id: devId,
+        branch_id: DEMO_BRANCH_ID,
+        device_fingerprint: `FP-CBE-${String(seed % 1000).padStart(3, '0')}-${String(i * 19 + 7).padStart(4, '0')}`,
+        device_type: spec.type,
+        os_version: spec.os,
+        ip_subnet: `103.42.${10 + i}.0/24`,
+        primary_location: `${city}, Tamil Nadu`,
+        linked_account_count: 0,
+        linked_account_ids: [],
+        risk_score: 0,
+      });
+    }
   }
 
-  // 2. Generate 1,000 Bank Accounts
-  // 1..600: savings (600)
-  // 601..800: salary (200)
-  // 801..950: current (150)
-  // 951..1000: merchant_settlement (50)
+  // ============================================================================
+  // 2. GENERATE 120 SYNTHETIC BANK ACCOUNTS (ACC-CBE-0001..0120)
+  //    - 0001..0068 (68) savings
+  //    - 0069..0092 (24) salary
+  //    - 0093..0112 (20) current
+  //    - 0113..0120 (8)  merchant_settlement
+  // ============================================================================
   const accounts: BankAccountRecord[] = [];
-  for (let i = 1; i <= 1000; i++) {
-    const accId = padId('ACC-CBE-', i, 4);
+  const sharedDeviceRingAccountIds = new Set([
+    'ACC-CBE-0041',
+    'ACC-CBE-0042',
+    'ACC-CBE-0043',
+    'ACC-CBE-0044',
+    'ACC-CBE-0045',
+    'ACC-CBE-0046',
+  ]);
+
+  const merchantSettlementNames = [
+    'Annapoorna & Kovai Retail Settlement A/c',
+    'Ganga Healthcare & Silk Settlement A/c',
+    'Brookefields & Pollachi Agro Settlement A/c',
+    'Peelamedu Tech & Tiruppur Mart Settlement A/c',
+    'Mettupalayam Spice & Hardware Settlement A/c',
+    'Saravanampatti & Nilgiri Retail Settlement A/c',
+    'Kongu Bullion & Gold Exports Settlement A/c',
+    'Nilgiri Heavy Machinery Settlement A/c',
+  ];
+
+  for (let i = 1; i <= 120; i++) {
+    const accId = padId('ACC-CBE', i, 4);
     let accountType: AccountType = 'savings';
-    if (i > 600 && i <= 800) accountType = 'salary';
-    else if (i > 800 && i <= 950) accountType = 'current';
-    else if (i > 950) accountType = 'merchant_settlement';
+    let customerName = `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)}`;
+    let occupation: string = rng.pick(OCCUPATIONS_SAVINGS);
+    let balance = rng.nextInt(18000, 265000);
+    let avgMonthlyBalance = Math.round(balance * (0.78 + rng.next() * 0.35));
 
-    const isBusiness = accountType === 'current' || accountType === 'merchant_settlement';
-    const customerName = isBusiness
-      ? `${rng.pick(BUSINESS_PREFIXES)} ${rng.pick(BUSINESS_SUFFIXES)} #${i - 800}`
-      : `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)}`;
-
-    const baseBalance =
-      accountType === 'savings'
-        ? rng.nextInt(18000, 420000)
-        : accountType === 'salary'
-        ? rng.nextInt(25000, 280000)
-        : accountType === 'current'
-        ? rng.nextInt(180000, 2400000)
-        : rng.nextInt(350000, 3800000);
-
-    const avgMonthlyBalance = Math.round(baseBalance * (0.75 + rng.next() * 0.35));
-    const openYear = rng.nextInt(2017, 2025);
-    const openMonth = String(rng.nextInt(1, 12)).padStart(2, '0');
-    const openDay = String(rng.nextInt(1, 28)).padStart(2, '0');
-
-    // Assign registered device
-    // Accounts 560..565 intentionally share DEV-CBE-098 (Shared Device / Multi-Account Identity ring)
-    let regDeviceIdx = (i % 95) + 1;
-    if (i === 45) regDeviceIdx = 12;
-    if (i === 640) regDeviceIdx = 34;
-    if (i >= 560 && i <= 565) regDeviceIdx = 98;
-
-    const regDeviceId = padId('DEV-CBE-', regDeviceIdx, 3);
-    const devRecord = devices[regDeviceIdx - 1];
-    devRecord.linked_account_count += 1;
-    if (!devRecord.linked_account_ids.includes(accId)) {
-      devRecord.linked_account_ids.push(accId);
+    if (i >= 69 && i <= 92) {
+      accountType = 'salary';
+      occupation = rng.pick(OCCUPATIONS_SALARY);
+      balance = rng.nextInt(42000, 340000);
+      avgMonthlyBalance = Math.round(balance * (0.82 + rng.next() * 0.25));
+    } else if (i >= 93 && i <= 112) {
+      accountType = 'current';
+      const bizIdx = i - 93;
+      customerName = CURRENT_BUSINESS_NAMES[bizIdx] ?? `Kovai Enterprise ${bizIdx + 1}`;
+      occupation = 'SME Commercial Current Account';
+      balance = rng.nextInt(450000, 2650000);
+      avgMonthlyBalance = Math.round(balance * (0.85 + rng.next() * 0.22));
+    } else if (i >= 113) {
+      accountType = 'merchant_settlement';
+      const mIdx = i - 113;
+      customerName = merchantSettlementNames[mIdx] ?? `Merchant Settlement Account ${mIdx + 1}`;
+      occupation = 'Merchant Settlement Pool';
+      balance = rng.nextInt(620000, 3400000);
+      avgMonthlyBalance = Math.round(balance * 0.9);
     }
 
-    const kycStatus: KycStatus =
-      (i >= 101 && i <= 109) || (i >= 560 && i <= 565)
-        ? 'PENDING_REKYC'
-        : i === 995 || i === 998
-        ? 'ENHANCED_DUE_DILIGENCE'
-        : 'VERIFIED';
+    // Specific realistic balances for ATO victim account so balance drain is realistic
+    if (accId === 'ACC-CBE-0007') {
+      balance = 415000;
+      avgMonthlyBalance = 390000;
+      occupation = 'Retired Engineering Superintendent';
+    }
 
-    const occupation =
-      accountType === 'savings'
-        ? rng.pick(OCCUPATIONS_SAVINGS)
-        : accountType === 'salary'
-        ? rng.pick(OCCUPATIONS_SALARY)
-        : accountType === 'current'
-        ? rng.pick(BUSINESS_SUFFIXES)
-        : 'Registered Merchant Settlement Entity';
+    // Assign registered device (shared emulator for the 6 coordinated identity accounts; normal devices 001..022 otherwise)
+    const registeredDeviceId = sharedDeviceRingAccountIds.has(accId)
+      ? SHARED_EMULATOR_DEVICE_ID
+      : padId('DEV-CBE', ((i - 1) % 22) + 1, 3);
+
+    const kycRoll = rng.next();
+    const kycStatus: KycStatus =
+      kycRoll > 0.09 ? 'VERIFIED' : kycRoll > 0.03 ? 'PENDING_REKYC' : 'ENHANCED_DUE_DILIGENCE';
+
+    const openYear = rng.nextInt(2019, 2025);
+    const openMonth = String(rng.nextInt(1, 12)).padStart(2, '0');
+    const openDay = String(rng.nextInt(1, 28)).padStart(2, '0');
+    const city = CITIES[(i + rng.nextInt(0, 3)) % CITIES.length];
 
     accounts.push({
       account_id: accId,
@@ -257,1014 +351,750 @@ export function generateSyntheticBankDataset(
       account_type: accountType,
       branch_id: DEMO_BRANCH_ID,
       opening_date: `${openYear}-${openMonth}-${openDay}`,
-      current_balance: baseBalance,
+      current_balance: balance,
       average_monthly_balance: avgMonthlyBalance,
       kyc_status: kycStatus,
       occupation_or_business: occupation,
-      city: rng.pick(COIMBATORE_LOCATIONS),
+      city,
       state: 'Tamil Nadu',
-      registered_device_id: regDeviceId,
+      registered_device_id: registeredDeviceId,
       risk_score: 0,
       risk_level: 'Low',
       status: 'ACTIVE',
     });
   }
 
-  // 3. Generate 150 Merchants (MER-CBE-001 to MER-CBE-150) linked to the 50 settlement accounts (ACC-CBE-0951..1000)
-  const merchants: MerchantRecord[] = [];
-  for (let i = 1; i <= 150; i++) {
-    const merId = padId('MER-CBE-', i, 3);
-    let settlementAccIndex = 951 + ((i - 1) % 50);
-    if (i === 142) settlementAccIndex = 995;
-    if (i === 148) settlementAccIndex = 998;
-    const settlementAccId = padId('ACC-CBE-', settlementAccIndex, 4);
-
-    const merchantName =
-      i === 142
-        ? 'Kovai Gold & Bullion Traders'
-        : i === 148
-        ? 'Noyyal Agro Machinery Exports'
-        : `${rng.pick(BUSINESS_PREFIXES)} ${rng.pick(MERCHANT_CATEGORIES)} #${i}`;
-
-    const category =
-      i === 142
-        ? 'Gold & Jewellery Bullion'
-        : i === 148
-        ? 'Agri Inputs & Fertilizers'
-        : rng.pick(MERCHANT_CATEGORIES);
-
-    merchants.push({
-      merchant_id: merId,
-      branch_id: DEMO_BRANCH_ID,
-      merchant_name: merchantName,
-      category,
-      settlement_account_id: settlementAccId,
-      city: rng.pick(COIMBATORE_LOCATIONS),
-      risk_score: 0,
-      risk_level: 'Low',
-      total_volume: 0,
-      transaction_count: 0,
-    });
-  }
-
-  // 4. Generate 120 Beneficiaries (BEN-CBE-001 to BEN-CBE-120)
-  const beneficiaries: BeneficiaryRecord[] = [];
-  for (let i = 1; i <= 120; i++) {
-    const benId = padId('BEN-CBE-', i, 3);
-    const extBank = rng.pick(EXTERNAL_BANKS);
-    const linkedInternalIndex = i === 118 ? 945 : i === 119 ? 890 : 801 + (i % 140);
-    beneficiaries.push({
-      beneficiary_id: benId,
-      branch_id: DEMO_BRANCH_ID,
-      beneficiary_name:
-        i === 118
-          ? 'Apex Bullion Clearing House LLP'
-          : i === 119
-          ? 'Delta Offshore Logistics Services'
-          : `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)} (${extBank.name})`,
-      bank_name: extBank.name,
-      ifsc_prefix: `${extBank.ifsc}${String(100 + i).slice(0, 3)}`,
-      city: i >= 118 ? 'Mumbai / Regional Clearing' : rng.pick(COIMBATORE_LOCATIONS),
-      linked_internal_account_id: padId('ACC-CBE-', linkedInternalIndex, 4),
-      risk_score: 0,
-      linked_account_count: 1 + (i % 4),
-    });
-  }
-
-  // Track running balances so every transaction has realistic balance_before and balance_after
-  const runningBalances = new Map<string, number>();
+  // Link accounts to their registered devices
+  const deviceMap = new Map(devices.map((d) => [d.device_id, d]));
+  const accountMap = new Map(accounts.map((a) => [a.account_id, a]));
   for (const acc of accounts) {
-    runningBalances.set(acc.account_id, acc.current_balance);
+    const dev = deviceMap.get(acc.registered_device_id);
+    if (dev) {
+      dev.linked_account_ids.push(acc.account_id);
+      dev.linked_account_count = dev.linked_account_ids.length;
+    }
   }
 
-  const rawTransactions: Array<Omit<BankTransactionRecord, 'transaction_id'>> = [];
-  const scenarios: GroundTruthScenario[] = [];
-  const suspiciousTxTempIndexes = new Set<number>();
-  const suspiciousAccountIds = new Set<string>();
-  const suspiciousMerchantIds = new Set<string>();
-  const negativeControlTxTempIndexes = new Set<number>();
-  const negativeControlAccountIds = new Set<string>();
+  // ============================================================================
+  // 3. GENERATE 20 MERCHANTS (MER-CBE-001..020)
+  // ============================================================================
+  const merchants: MerchantRecord[] = MERCHANT_DIRECTORY.map((item, idx) => ({
+    merchant_id: padId('MER-CBE', idx + 1, 3),
+    branch_id: DEMO_BRANCH_ID,
+    merchant_name: item.name,
+    category: item.category,
+    settlement_account_id: padId('ACC-CBE', 113 + item.settlementIndex, 4),
+    city: item.city,
+    risk_score: 0,
+    risk_level: 'Low',
+    total_volume: 0,
+    transaction_count: 0,
+    reversal_rate: 0,
+    high_risk_payer_count: 0,
+  }));
 
-  const addPlantedTx = (
-    tx: Omit<BankTransactionRecord, 'transaction_id' | 'branch_id' | 'currency' | 'balance_before' | 'balance_after' | 'risk_score' | 'is_suspicious' | 'flag_reasons'>,
-    isGroundTruthFraud: boolean,
-    isNegativeControl: boolean = false
-  ): number => {
-    const currentBal = runningBalances.get(tx.sender_account_id) ?? 250000;
-    const balanceBefore = Math.max(currentBal, tx.amount + 12500);
-    const balanceAfter =
-      tx.status === 'COMPLETED' ? Math.max(1500, balanceBefore - tx.amount) : balanceBefore;
-    runningBalances.set(tx.sender_account_id, balanceAfter);
-
-    const receiverBal = runningBalances.get(tx.receiver_account_id) ?? 180000;
-    if (tx.status === 'COMPLETED') {
-      runningBalances.set(tx.receiver_account_id, receiverBal + tx.amount);
-    }
-
-    const idx = rawTransactions.length;
-    rawTransactions.push({
-      ...tx,
+  // ============================================================================
+  // 4. GENERATE 20 BENEFICIARIES (BEN-CBE-001..020)
+  // ============================================================================
+  const beneficiaries: BeneficiaryRecord[] = [];
+  for (let i = 1; i <= 20; i++) {
+    const bank = EXTERNAL_BANKS[(i - 1) % EXTERNAL_BANKS.length];
+    beneficiaries.push({
+      beneficiary_id: padId('BEN-CBE', i, 3),
       branch_id: DEMO_BRANCH_ID,
+      beneficiary_name: `${rng.pick(FIRST_NAMES)} ${rng.pick(LAST_NAMES)} (Ext)`,
+      bank_name: bank.name,
+      ifsc_prefix: bank.ifscPrefix,
+      city: CITIES[(i + 2) % CITIES.length],
+      linked_internal_account_id: padId('ACC-CBE', ((i - 1) % 68) + 1, 4),
+      risk_score: 0,
+      linked_account_count: rng.nextInt(1, 4),
+    });
+  }
+
+  // ============================================================================
+  // 5. TRANSACTION BUILDER (Strictly Neutral Operational Records)
+  // ============================================================================
+  const transactions: BankTransactionRecord[] = [];
+  let txSeq = 1;
+
+  const pushTx = (params: {
+    senderId: string;
+    receiverId: string;
+    amount: number;
+    channel: TransactionChannel;
+    timestamp: string;
+    transactionType?: TransactionType;
+    receiverType?: 'account' | 'merchant' | 'beneficiary';
+    merchantId?: string;
+    beneficiaryId?: string;
+    deviceId?: string;
+    location?: string;
+    status?: TransactionStatus;
+  }): string => {
+    const txId = padId('TXN-CBE', txSeq++, 5);
+    const sender = accountMap.get(params.senderId);
+    const balBefore = Math.max(
+      params.amount + rng.nextInt(6000, 48000),
+      sender?.current_balance ?? 120000
+    );
+    const balAfter = Math.max(1500, balBefore - params.amount);
+
+    transactions.push({
+      transaction_id: txId,
+      branch_id: DEMO_BRANCH_ID,
+      sender_account_id: params.senderId,
+      receiver_account_id: params.receiverId,
+      receiver_type: params.receiverType ?? (params.merchantId ? 'merchant' : 'account'),
+      merchant_id: params.merchantId ?? '',
+      beneficiary_id: params.beneficiaryId ?? '',
+      amount: Math.round(params.amount),
       currency: 'INR',
-      balance_before: Math.round(balanceBefore),
-      balance_after: Math.round(balanceAfter),
+      transaction_type:
+        params.transactionType ?? (params.merchantId ? 'MERCHANT_PAYMENT' : 'TRANSFER'),
+      channel: params.channel,
+      timestamp: params.timestamp,
+      device_id: params.deviceId ?? sender?.registered_device_id ?? 'DEV-CBE-001',
+      location: params.location ?? `${sender?.city ?? 'Coimbatore'}, Tamil Nadu`,
+      status: params.status ?? 'COMPLETED',
+      balance_before: Math.round(balBefore),
+      balance_after: Math.round(balAfter),
       risk_score: 0,
       is_suspicious: false,
       flag_reasons: [],
     });
-
-    if (isGroundTruthFraud) {
-      suspiciousTxTempIndexes.add(idx);
-      suspiciousAccountIds.add(tx.sender_account_id);
-      suspiciousAccountIds.add(tx.receiver_account_id);
-      if (tx.merchant_id) suspiciousMerchantIds.add(tx.merchant_id);
-    }
-    if (isNegativeControl) {
-      negativeControlTxTempIndexes.add(idx);
-      negativeControlAccountIds.add(tx.sender_account_id);
-      negativeControlAccountIds.add(tx.receiver_account_id);
-    }
-    return idx;
+    return txId;
   };
 
   // ============================================================================
-  // PLANTED FRAUD SCENARIO 1: Mule-Account Funnel Network #1 (GT-MULE-RING-01)
-  // 7 feeder accounts (ACC-CBE-0101..0107) -> aggregator mule ACC-CBE-0108
-  // -> rapid pass-through within 25 mins to ACC-CBE-0109 -> drain to ACC-CBE-0945 (BEN-CBE-118)
+  // 6. PLANT 8 DISTINCT FRAUD SCENARIOS + 1 LEGITIMATE NEGATIVE CONTROL
+  //    Ground-truth metadata is kept strictly separate in `evaluationGroundTruth`.
   // ============================================================================
-  const mule1BaseTime = Date.UTC(2026, 10, 4, 9, 10, 0); // 2026-11-04
-  const mule1TempIdxs: number[] = [];
-  let mule1TotalInflow = 0;
-  for (let f = 101; f <= 107; f++) {
-    const feederId = padId('ACC-CBE-', f, 4);
-    const amt = 38500 + (f - 101) * 1400;
-    mule1TotalInflow += amt;
-    const tMs = mule1BaseTime + (f - 101) * 7 * 60 * 1000;
-    mule1TempIdxs.push(
-      addPlantedTx(
-        {
-          sender_account_id: feederId,
-          receiver_account_id: 'ACC-CBE-0108',
-          receiver_type: 'account',
-          merchant_id: '',
-          beneficiary_id: '',
+  const scenarios: GroundTruthScenario[] = [];
+  const gtSuspiciousTxIds: string[] = [];
+  const gtSuspiciousAccIds = new Set<string>();
+  const gtSuspiciousMerchantIds = new Set<string>();
+
+  const registerScenario = (sc: GroundTruthScenario) => {
+    scenarios.push(sc);
+    for (const txId of sc.involved_transaction_ids) gtSuspiciousTxIds.push(txId);
+    for (const accId of sc.involved_account_ids) gtSuspiciousAccIds.add(accId);
+    for (const mId of sc.involved_merchant_ids) gtSuspiciousMerchantIds.add(mId);
+  };
+
+  // SCENARIO 1: Mule Aggregation & 2-Tier Pass-Through Ring (Day 42)
+  // 6 feeder accounts -> ACC-CBE-0020 (Mule Hub) -> ACC-CBE-0021 (Tier-2 Relay) -> ACC-CBE-0098 (Exit Current)
+  {
+    const feeders = [
+      'ACC-CBE-0011',
+      'ACC-CBE-0012',
+      'ACC-CBE-0013',
+      'ACC-CBE-0014',
+      'ACC-CBE-0015',
+      'ACC-CBE-0016',
+    ];
+    const muleHub = 'ACC-CBE-0020';
+    const tier2Relay = 'ACC-CBE-0021';
+    const exitCurrent = 'ACC-CBE-0098';
+    const sTxIds: string[] = [];
+    let inflowTotal = 0;
+
+    feeders.forEach((fId, idx) => {
+      const amt = 34500 + idx * 1300;
+      inflowTotal += amt;
+      sTxIds.push(
+        pushTx({
+          senderId: fId,
+          receiverId: muleHub,
           amount: amt,
-          transaction_type: 'TRANSFER',
-          channel: f % 2 === 0 ? 'UPI' : 'IMPS',
-          timestamp: new Date(tMs).toISOString(),
-          device_id: accounts[f - 1].registered_device_id,
-          location: 'Pollachi Market Road',
-          status: 'COMPLETED',
-        },
-        true
-      )
-    );
-  }
-  // Rapid pass-through from ACC-CBE-0108 -> ACC-CBE-0109 (retaining < 2%)
-  const mule1ForwardAmt = Math.round(mule1TotalInflow * 0.985);
-  mule1TempIdxs.push(
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0108',
-        receiver_account_id: 'ACC-CBE-0109',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: mule1ForwardAmt,
-        transaction_type: 'TRANSFER',
+          channel: idx % 2 === 0 ? 'UPI' : 'IMPS',
+          timestamp: isoAt(42, 9, 5 + idx * 7),
+        })
+      );
+    });
+
+    const relayAmt = Math.round(inflowTotal * 0.98);
+    sTxIds.push(
+      pushTx({
+        senderId: muleHub,
+        receiverId: tier2Relay,
+        amount: relayAmt,
         channel: 'IMPS',
-        timestamp: new Date(mule1BaseTime + 62 * 60 * 1000).toISOString(),
-        device_id: 'DEV-CBE-098',
-        location: 'Coimbatore - Gandhipuram',
-        status: 'COMPLETED',
-      },
-      true
-    )
-  );
-  // Rapid exit from ACC-CBE-0109 -> ACC-CBE-0945 (linked to BEN-CBE-118)
-  mule1TempIdxs.push(
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0109',
-        receiver_account_id: 'ACC-CBE-0945',
-        receiver_type: 'beneficiary',
-        merchant_id: '',
-        beneficiary_id: 'BEN-CBE-118',
-        amount: Math.round(mule1ForwardAmt * 0.99),
-        transaction_type: 'SETTLEMENT',
-        channel: 'NEFT',
-        timestamp: new Date(mule1BaseTime + 79 * 60 * 1000).toISOString(),
-        device_id: 'DEV-CBE-098',
-        location: 'Coimbatore - Gandhipuram',
-        status: 'COMPLETED',
-      },
-      true
-    )
-  );
-
-  // ============================================================================
-  // PLANTED FRAUD SCENARIO 2: Mule-Account Funnel Network #2 (GT-MULE-RING-02)
-  // 6 feeder accounts (ACC-CBE-0210..0215) -> aggregator mule ACC-CBE-0216
-  // -> rapid pass-through to ACC-CBE-0217 -> exit to ACC-CBE-0890 (BEN-CBE-119)
-  // ============================================================================
-  const mule2BaseTime = Date.UTC(2026, 10, 7, 13, 15, 0);
-  const mule2TempIdxs: number[] = [];
-  let mule2TotalInflow = 0;
-  for (let f = 210; f <= 215; f++) {
-    const feederId = padId('ACC-CBE-', f, 4);
-    const amt = 41000 + (f - 210) * 1250;
-    mule2TotalInflow += amt;
-    const tMs = mule2BaseTime + (f - 210) * 6 * 60 * 1000;
-    mule2TempIdxs.push(
-      addPlantedTx(
-        {
-          sender_account_id: feederId,
-          receiver_account_id: 'ACC-CBE-0216',
-          receiver_type: 'account',
-          merchant_id: '',
-          beneficiary_id: '',
-          amount: amt,
-          transaction_type: 'TRANSFER',
-          channel: 'IMPS',
-          timestamp: new Date(tMs).toISOString(),
-          device_id: accounts[f - 1].registered_device_id,
-          location: 'Sulur Industrial Belt',
-          status: 'COMPLETED',
-        },
-        true
-      )
+        timestamp: isoAt(42, 9, 54),
+      })
     );
-  }
-  const mule2ForwardAmt = Math.round(mule2TotalInflow * 0.98);
-  mule2TempIdxs.push(
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0216',
-        receiver_account_id: 'ACC-CBE-0217',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: mule2ForwardAmt,
-        transaction_type: 'TRANSFER',
-        channel: 'IMPS',
-        timestamp: new Date(mule2BaseTime + 48 * 60 * 1000).toISOString(),
-        device_id: 'DEV-CBE-098',
-        location: 'Coimbatore - Peelamedu',
-        status: 'COMPLETED',
-      },
-      true
-    )
-  );
-  mule2TempIdxs.push(
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0217',
-        receiver_account_id: 'ACC-CBE-0890',
-        receiver_type: 'beneficiary',
-        merchant_id: '',
-        beneficiary_id: 'BEN-CBE-119',
-        amount: Math.round(mule2ForwardAmt * 0.985),
-        transaction_type: 'SETTLEMENT',
+
+    const exitAmt = Math.round(relayAmt * 0.98);
+    sTxIds.push(
+      pushTx({
+        senderId: tier2Relay,
+        receiverId: exitCurrent,
+        amount: exitAmt,
         channel: 'NEFT',
-        timestamp: new Date(mule2BaseTime + 64 * 60 * 1000).toISOString(),
-        device_id: 'DEV-CBE-098',
-        location: 'Coimbatore - Peelamedu',
-        status: 'COMPLETED',
-      },
-      true
-    )
-  );
-
-  // ============================================================================
-  // PLANTED FRAUD SCENARIO 3: 3-Hop Rapid Circular Transfer Loop (GT-CIRCULAR-LOOP-01)
-  // ACC-CBE-0812 -> ACC-CBE-0813 -> ACC-CBE-0814 -> ACC-CBE-0812 within 6 hours
-  // ============================================================================
-  const loop1BaseTime = Date.UTC(2026, 10, 8, 10, 0, 0);
-  const loop1TempIdxs: number[] = [
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0812',
-        receiver_account_id: 'ACC-CBE-0813',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: 440000,
-        transaction_type: 'INVOICE_SETTLEMENT',
-        channel: 'NEFT',
-        timestamp: new Date(loop1BaseTime).toISOString(),
-        device_id: accounts[811].registered_device_id,
-        location: 'Coimbatore - RS Puram',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0813',
-        receiver_account_id: 'ACC-CBE-0814',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: 435000,
-        transaction_type: 'INVOICE_SETTLEMENT',
-        channel: 'IMPS',
-        timestamp: new Date(loop1BaseTime + 2 * 3600 * 1000).toISOString(),
-        device_id: accounts[812].registered_device_id,
-        location: 'Coimbatore - Gandhipuram',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0814',
-        receiver_account_id: 'ACC-CBE-0812',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: 431000,
-        transaction_type: 'INVOICE_SETTLEMENT',
-        channel: 'NEFT',
-        timestamp: new Date(loop1BaseTime + 5 * 3600 * 1000).toISOString(),
-        device_id: accounts[813].registered_device_id,
-        location: 'Coimbatore - Peelamedu',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-  ];
-
-  // ============================================================================
-  // PLANTED FRAUD SCENARIO 4: 4-Hop Rapid Circular Transfer Loop (GT-CIRCULAR-LOOP-02)
-  // ACC-CBE-0840 -> ACC-CBE-0841 -> ACC-CBE-0842 -> ACC-CBE-0843 -> ACC-CBE-0840 within 12 hours
-  // ============================================================================
-  const loop2BaseTime = Date.UTC(2026, 10, 9, 8, 30, 0);
-  const loop2TempIdxs: number[] = [
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0840',
-        receiver_account_id: 'ACC-CBE-0841',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: 620000,
-        transaction_type: 'INVOICE_SETTLEMENT',
-        channel: 'NEFT',
-        timestamp: new Date(loop2BaseTime).toISOString(),
-        device_id: accounts[839].registered_device_id,
-        location: 'Annur Textile Park',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0841',
-        receiver_account_id: 'ACC-CBE-0842',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: 612000,
-        transaction_type: 'INVOICE_SETTLEMENT',
-        channel: 'NEFT',
-        timestamp: new Date(loop2BaseTime + 3 * 3600 * 1000).toISOString(),
-        device_id: accounts[840].registered_device_id,
-        location: 'Annur Textile Park',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0842',
-        receiver_account_id: 'ACC-CBE-0843',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: 605000,
-        transaction_type: 'INVOICE_SETTLEMENT',
-        channel: 'IMPS',
-        timestamp: new Date(loop2BaseTime + 6 * 3600 * 1000).toISOString(),
-        device_id: accounts[841].registered_device_id,
-        location: 'Sulur Industrial Belt',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0843',
-        receiver_account_id: 'ACC-CBE-0840',
-        receiver_type: 'account',
-        merchant_id: '',
-        beneficiary_id: '',
-        amount: 598000,
-        transaction_type: 'INVOICE_SETTLEMENT',
-        channel: 'NEFT',
-        timestamp: new Date(loop2BaseTime + 9 * 3600 * 1000).toISOString(),
-        device_id: accounts[842].registered_device_id,
-        location: 'Annur Textile Park',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-  ];
-
-  // ============================================================================
-  // LEGITIMATE NEGATIVE CONTROL: Multi-week normal trade cycle (ACC-CBE-0870 -> 0871 -> 0872 -> 0870)
-  // Spaced 18 days apart with different commercial values — must NOT be flagged as rapid circular fraud
-  // ============================================================================
-  const legitBaseTime = Date.UTC(2026, 8, 5, 11, 0, 0);
-  addPlantedTx(
-    {
-      sender_account_id: 'ACC-CBE-0870',
-      receiver_account_id: 'ACC-CBE-0871',
-      receiver_type: 'account',
-      merchant_id: '',
-      beneficiary_id: '',
-      amount: 145000,
-      transaction_type: 'INVOICE_SETTLEMENT',
-      channel: 'NEFT',
-      timestamp: new Date(legitBaseTime).toISOString(),
-      device_id: accounts[869].registered_device_id,
-      location: 'Pollachi Market Road',
-      status: 'COMPLETED',
-    },
-    false,
-    true
-  );
-  addPlantedTx(
-    {
-      sender_account_id: 'ACC-CBE-0871',
-      receiver_account_id: 'ACC-CBE-0872',
-      receiver_type: 'account',
-      merchant_id: '',
-      beneficiary_id: '',
-      amount: 82000,
-      transaction_type: 'INVOICE_SETTLEMENT',
-      channel: 'NEFT',
-      timestamp: new Date(legitBaseTime + 18 * 24 * 3600 * 1000).toISOString(),
-      device_id: accounts[870].registered_device_id,
-      location: 'Pollachi Market Road',
-      status: 'COMPLETED',
-    },
-    false,
-    true
-  );
-  addPlantedTx(
-    {
-      sender_account_id: 'ACC-CBE-0872',
-      receiver_account_id: 'ACC-CBE-0870',
-      receiver_type: 'account',
-      merchant_id: '',
-      beneficiary_id: '',
-      amount: 64000,
-      transaction_type: 'INVOICE_SETTLEMENT',
-      channel: 'NEFT',
-      timestamp: new Date(legitBaseTime + 37 * 24 * 3600 * 1000).toISOString(),
-      device_id: accounts[871].registered_device_id,
-      location: 'Pollachi Market Road',
-      status: 'COMPLETED',
-    },
-    false,
-    true
-  );
-
-  // ============================================================================
-  // PLANTED FRAUD SCENARIO 5 & 6: Transaction Splitting / Structuring (< ₹50,000 threshold)
-  // Structuring 1: ACC-CBE-0320 -> ACC-CBE-0880 (8 transfers of ₹48,100..₹49,850 within 75 mins)
-  // Structuring 2: ACC-CBE-0415 -> ACC-CBE-0912 (7 transfers of ₹47,900..₹49,700 within 60 mins)
-  // ============================================================================
-  const struct1BaseTime = Date.UTC(2026, 10, 10, 14, 0, 0);
-  const struct1TempIdxs: number[] = [];
-  for (let s = 0; s < 8; s++) {
-    const amt = 48150 + s * 210;
-    struct1TempIdxs.push(
-      addPlantedTx(
-        {
-          sender_account_id: 'ACC-CBE-0320',
-          receiver_account_id: 'ACC-CBE-0880',
-          receiver_type: 'account',
-          merchant_id: '',
-          beneficiary_id: '',
-          amount: amt,
-          transaction_type: 'TRANSFER',
-          channel: s % 2 === 0 ? 'IMPS' : 'UPI',
-          timestamp: new Date(struct1BaseTime + s * 8 * 60 * 1000).toISOString(),
-          device_id: accounts[319].registered_device_id,
-          location: 'Coimbatore - Gandhipuram',
-          status: 'COMPLETED',
-        },
-        true
-      )
+        timestamp: isoAt(42, 10, 15),
+      })
     );
-  }
 
-  const struct2BaseTime = Date.UTC(2026, 10, 10, 16, 30, 0);
-  const struct2TempIdxs: number[] = [];
-  for (let s = 0; s < 7; s++) {
-    const amt = 47950 + s * 260;
-    struct2TempIdxs.push(
-      addPlantedTx(
-        {
-          sender_account_id: 'ACC-CBE-0415',
-          receiver_account_id: 'ACC-CBE-0912',
-          receiver_type: 'account',
-          merchant_id: '',
-          beneficiary_id: '',
-          amount: amt,
-          transaction_type: 'TRANSFER',
-          channel: 'IMPS',
-          timestamp: new Date(struct2BaseTime + s * 7 * 60 * 1000).toISOString(),
-          device_id: accounts[414].registered_device_id,
-          location: 'Mettupalayam Main Rd',
-          status: 'COMPLETED',
-        },
-        true
-      )
-    );
-  }
-
-  // ============================================================================
-  // PLANTED FRAUD SCENARIO 7 & 8: Suspicious Merchant Activity (MER-CBE-142 & MER-CBE-148)
-  // MER-CBE-142 (settlement ACC-CBE-0995): 12 high-value midnight POS/UPI bursts + reversals
-  // MER-CBE-148 (settlement ACC-CBE-0998): 10 high-value inflows from mule-linked accounts
-  // ============================================================================
-  const mer1BaseTime = Date.UTC(2026, 10, 11, 1, 15, 0); // Odd hours 01:15 UTC
-  const mer1TempIdxs: number[] = [];
-  for (let m = 0; m < 12; m++) {
-    const payerNum = 510 + (m % 6);
-    const payerId = padId('ACC-CBE-', payerNum, 4);
-    const amt = 94000 + m * 4200;
-    mer1TempIdxs.push(
-      addPlantedTx(
-        {
-          sender_account_id: payerId,
-          receiver_account_id: 'ACC-CBE-0995',
-          receiver_type: 'merchant',
-          merchant_id: 'MER-CBE-142',
-          beneficiary_id: '',
-          amount: amt,
-          transaction_type: 'MERCHANT_PAYMENT',
-          channel: m % 3 === 0 ? 'POS' : 'IMPS',
-          timestamp: new Date(mer1BaseTime + m * 11 * 60 * 1000).toISOString(),
-          device_id: 'DEV-CBE-095',
-          location: 'Coimbatore - RS Puram',
-          status: m % 4 === 3 ? 'REVERSED' : 'COMPLETED',
-        },
-        true
-      )
-    );
-  }
-
-  const mer2BaseTime = Date.UTC(2026, 10, 11, 10, 0, 0);
-  const mer2TempIdxs: number[] = [];
-  const mer2Payers = ['ACC-CBE-0108', 'ACC-CBE-0216', 'ACC-CBE-0540', 'ACC-CBE-0541', 'ACC-CBE-0542'];
-  for (let m = 0; m < 10; m++) {
-    const payerId = mer2Payers[m % mer2Payers.length];
-    const amt = 112000 + m * 5500;
-    mer2TempIdxs.push(
-      addPlantedTx(
-        {
-          sender_account_id: payerId,
-          receiver_account_id: 'ACC-CBE-0998',
-          receiver_type: 'merchant',
-          merchant_id: 'MER-CBE-148',
-          beneficiary_id: '',
-          amount: amt,
-          transaction_type: 'MERCHANT_PAYMENT',
-          channel: 'NEFT',
-          timestamp: new Date(mer2BaseTime + m * 14 * 60 * 1000).toISOString(),
-          device_id: 'DEV-CBE-098',
-          location: 'Sulur Industrial Belt',
-          status: m % 5 === 4 ? 'REVERSED' : 'COMPLETED',
-        },
-        true
-      )
-    );
-  }
-
-  // ============================================================================
-  // PLANTED FRAUD SCENARIO 9 & 10: Account Takeover (ATO) with Device Change & Rapid Drain
-  // ATO 1: ACC-CBE-0045 switches from DEV-CBE-012 (Pollachi) to DEV-CBE-099 (Remote Proxy)
-  //        and executes 3 high-value outflows within 18 minutes.
-  // ATO 2: ACC-CBE-0640 switches from DEV-CBE-034 to DEV-CBE-099 and drains balance in 22 minutes.
-  // ============================================================================
-  const ato1BaseTime = Date.UTC(2026, 10, 12, 2, 10, 0);
-  const ato1TempIdxs: number[] = [
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0045',
-        receiver_account_id: 'ACC-CBE-0945',
-        receiver_type: 'beneficiary',
-        merchant_id: '',
-        beneficiary_id: 'BEN-CBE-118',
-        amount: 185000,
-        transaction_type: 'TRANSFER',
-        channel: 'Internet banking',
-        timestamp: new Date(ato1BaseTime).toISOString(),
-        device_id: 'DEV-CBE-099',
-        location: 'Remote Proxy / Unverified NCR Hub',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0045',
-        receiver_account_id: 'ACC-CBE-0945',
-        receiver_type: 'beneficiary',
-        merchant_id: '',
-        beneficiary_id: 'BEN-CBE-118',
-        amount: 178000,
-        transaction_type: 'TRANSFER',
-        channel: 'IMPS',
-        timestamp: new Date(ato1BaseTime + 7 * 60 * 1000).toISOString(),
-        device_id: 'DEV-CBE-099',
-        location: 'Remote Proxy / Unverified NCR Hub',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0045',
-        receiver_account_id: 'ACC-CBE-0890',
-        receiver_type: 'beneficiary',
-        merchant_id: '',
-        beneficiary_id: 'BEN-CBE-119',
-        amount: 164000,
-        transaction_type: 'TRANSFER',
-        channel: 'Internet banking',
-        timestamp: new Date(ato1BaseTime + 15 * 60 * 1000).toISOString(),
-        device_id: 'DEV-CBE-099',
-        location: 'Remote Proxy / Unverified NCR Hub',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-  ];
-
-  const ato2BaseTime = Date.UTC(2026, 10, 12, 3, 5, 0);
-  const ato2TempIdxs: number[] = [
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0640',
-        receiver_account_id: 'ACC-CBE-0890',
-        receiver_type: 'beneficiary',
-        merchant_id: '',
-        beneficiary_id: 'BEN-CBE-119',
-        amount: 142000,
-        transaction_type: 'TRANSFER',
-        channel: 'Internet banking',
-        timestamp: new Date(ato2BaseTime).toISOString(),
-        device_id: 'DEV-CBE-099',
-        location: 'Remote Proxy / Unverified NCR Hub',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0640',
-        receiver_account_id: 'ACC-CBE-0890',
-        receiver_type: 'beneficiary',
-        merchant_id: '',
-        beneficiary_id: 'BEN-CBE-119',
-        amount: 138000,
-        transaction_type: 'TRANSFER',
-        channel: 'IMPS',
-        timestamp: new Date(ato2BaseTime + 9 * 60 * 1000).toISOString(),
-        device_id: 'DEV-CBE-099',
-        location: 'Remote Proxy / Unverified NCR Hub',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-    addPlantedTx(
-      {
-        sender_account_id: 'ACC-CBE-0640',
-        receiver_account_id: 'ACC-CBE-0945',
-        receiver_type: 'beneficiary',
-        merchant_id: '',
-        beneficiary_id: 'BEN-CBE-118',
-        amount: 129000,
-        transaction_type: 'TRANSFER',
-        channel: 'Internet banking',
-        timestamp: new Date(ato2BaseTime + 19 * 60 * 1000).toISOString(),
-        device_id: 'DEV-CBE-099',
-        location: 'Remote Proxy / Unverified NCR Hub',
-        status: 'COMPLETED',
-      },
-      true
-    ),
-  ];
-
-  // ============================================================================
-  // PLANTED FRAUD SCENARIO 11: Shared Device / Multi-Account Identity Cluster (DEV-CBE-098)
-  // Accounts ACC-CBE-0560..0565 all share DEV-CBE-098 and execute coordinated transfers
-  // ============================================================================
-  const sharedDevBaseTime = Date.UTC(2026, 10, 11, 18, 0, 0);
-  const sharedDevTempIdxs: number[] = [];
-  for (let a = 560; a <= 565; a++) {
-    const senderId = padId('ACC-CBE-', a, 4);
-    sharedDevTempIdxs.push(
-      addPlantedTx(
-        {
-          sender_account_id: senderId,
-          receiver_account_id: 'ACC-CBE-0930',
-          receiver_type: 'account',
-          merchant_id: '',
-          beneficiary_id: '',
-          amount: 54000 + (a - 560) * 1800,
-          transaction_type: 'TRANSFER',
-          channel: 'IMPS',
-          timestamp: new Date(sharedDevBaseTime + (a - 560) * 5 * 60 * 1000).toISOString(),
-          device_id: 'DEV-CBE-098',
-          location: 'Emulator Cluster / Coimbatore North',
-          status: 'COMPLETED',
-        },
-        true
-      )
-    );
-  }
-
-  // ============================================================================
-  // Fill remaining transactions up to `totalTxCount` (5,000) with realistic rural & semi-urban
-  // normal banking activity across the 90-day period
-  // ============================================================================
-  const normalChannels: TransactionChannel[] = [
-    'UPI', 'UPI', 'UPI', 'UPI', 'IMPS', 'IMPS', 'POS', 'POS', 'NEFT', 'ATM', 'Internet banking',
-  ];
-
-  while (rawTransactions.length < totalTxCount) {
-    const senderIdx = rng.nextInt(1, 950);
-    // Avoid using our planted ATO or structuring accounts for random high-value noise so their baselines remain clean
-    const senderAcc = accounts[senderIdx - 1];
-    const channel = rng.pick(normalChannels);
-
-    let receiverAccId = '';
-    let receiverType: 'account' | 'merchant' | 'beneficiary' = 'account';
-    let merchantId = '';
-    let beneficiaryId = '';
-    let txType: TransactionType = 'TRANSFER';
-    let amount = 1200;
-
-    const roll = rng.next();
-    if (channel === 'POS' || (channel === 'UPI' && roll < 0.42)) {
-      // Merchant payment (avoiding planted suspicious merchants 142 & 148 for normal traffic except occasional small retail)
-      const merIdx = rng.nextInt(1, 140);
-      const mer = merchants[merIdx - 1];
-      merchantId = mer.merchant_id;
-      receiverAccId = mer.settlement_account_id;
-      receiverType = 'merchant';
-      txType = 'MERCHANT_PAYMENT';
-      amount = rng.nextInt(180, 14500);
-    } else if (channel === 'ATM') {
-      receiverAccId = senderAcc.account_id;
-      receiverType = 'account';
-      txType = 'CASH_WITHDRAWAL';
-      amount = rng.nextInt(1, 20) * 500;
-    } else if (roll < 0.15) {
-      const benIdx = rng.nextInt(1, 115);
-      const ben = beneficiaries[benIdx - 1];
-      beneficiaryId = ben.beneficiary_id;
-      receiverAccId = ben.linked_internal_account_id;
-      receiverType = 'beneficiary';
-      txType = senderAcc.account_type === 'current' ? 'INVOICE_SETTLEMENT' : 'TRANSFER';
-      amount =
-        senderAcc.account_type === 'current'
-          ? rng.nextInt(12000, 68000)
-          : rng.nextInt(800, 18500);
-    } else {
-      let recIdx = rng.nextInt(1, 950);
-      if (recIdx === senderIdx) recIdx = (recIdx % 949) + 1;
-      receiverAccId = padId('ACC-CBE-', recIdx, 4);
-      receiverType = 'account';
-      txType =
-        senderAcc.account_type === 'current'
-          ? 'INVOICE_SETTLEMENT'
-          : senderAcc.account_type === 'salary' && roll > 0.85
-          ? 'SALARY_CREDIT'
-          : 'TRANSFER';
-      amount =
-        senderAcc.account_type === 'current'
-          ? rng.nextInt(8500, 64000)
-          : senderAcc.account_type === 'salary'
-          ? rng.nextInt(450, 19500)
-          : rng.nextInt(250, 16000);
-    }
-
-    const offsetMs = Math.floor(rng.next() * ninetyDaysMs);
-    const txDate = new Date(startEpochMs + offsetMs);
-    // Keep normal transactions mostly during daytime/evening hours (06:00 - 22:00)
-    txDate.setUTCHours(rng.nextInt(6, 21), rng.nextInt(0, 59), rng.nextInt(0, 59));
-
-    const statusRoll = rng.next();
-    const status: TransactionStatus =
-      statusRoll > 0.985
-        ? 'FAILED'
-        : statusRoll > 0.975
-        ? 'PENDING'
-        : 'COMPLETED';
-
-    addPlantedTx(
-      {
-        sender_account_id: senderAcc.account_id,
-        receiver_account_id: receiverAccId,
-        receiver_type: receiverType,
-        merchant_id: merchantId,
-        beneficiary_id: beneficiaryId,
-        amount,
-        transaction_type: txType,
-        channel,
-        timestamp: txDate.toISOString(),
-        device_id: senderAcc.registered_device_id,
-        location: senderAcc.city,
-        status,
-      },
-      false
-    );
-  }
-
-  // Sort chronologically by timestamp and assign deterministic transaction_id TXN-CBE-00001..05000
-  const indexedRaw = rawTransactions.map((tx, originalIdx) => ({ tx, originalIdx }));
-  indexedRaw.sort((a, b) => a.tx.timestamp.localeCompare(b.tx.timestamp));
-
-  const originalToFinalTxId = new Map<number, string>();
-  const transactions: BankTransactionRecord[] = indexedRaw.map((entry, sortedIdx) => {
-    const txId = padId('TXN-CBE-', sortedIdx + 1, 5);
-    originalToFinalTxId.set(entry.originalIdx, txId);
-    return {
-      transaction_id: txId,
-      ...entry.tx,
-    };
-  });
-
-  // Roll up merchant volumes and transaction counts from actual transactions
-  const merchantById = new Map<string, MerchantRecord>();
-  for (const mer of merchants) {
-    merchantById.set(mer.merchant_id, mer);
-  }
-  for (const tx of transactions) {
-    if (tx.merchant_id) {
-      const mer = merchantById.get(tx.merchant_id);
-      if (mer) {
-        mer.transaction_count += 1;
-        if (tx.status === 'COMPLETED') {
-          mer.total_volume += tx.amount;
-        }
-      }
-    }
-  }
-
-  // Map planted scenario temp indexes to final sorted transaction IDs for isolated ground truth
-  const mapIdxs = (idxs: number[]): string[] =>
-    idxs.map((i) => originalToFinalTxId.get(i) ?? '').filter(Boolean);
-
-  scenarios.push(
-    {
-      scenario_id: 'GT-MULE-RING-01',
+    registerScenario({
+      scenario_id: 'SCEN-MULE-01',
       scenario_type: 'MULE_ACCOUNT_NETWORK',
-      title: 'Pollachi Feeder-to-Mule Pass-Through Funnel (ACC-CBE-0108 / ACC-CBE-0109)',
-      description:
-        '7 savings accounts funnel ₹2.99L into aggregator mule ACC-CBE-0108 within 42 minutes, followed by 98.5% rapid pass-through to ACC-CBE-0109 and external settlement.',
-      involved_account_ids: [
-        'ACC-CBE-0101', 'ACC-CBE-0102', 'ACC-CBE-0103', 'ACC-CBE-0104',
-        'ACC-CBE-0105', 'ACC-CBE-0106', 'ACC-CBE-0107', 'ACC-CBE-0108',
-        'ACC-CBE-0109', 'ACC-CBE-0945',
-      ],
-      involved_transaction_ids: mapIdxs(mule1TempIdxs),
+      title: '6-Feeder Mule Aggregation & 2-Tier Pass-Through Ring (ACC-CBE-0020 → 0021 → 0098)',
+      description: '6 savings feeders funnel ₹2.26L into mule hub ACC-CBE-0020 within 40 minutes, relayed 98% via ACC-CBE-0021 to exit account ACC-CBE-0098.',
+      involved_account_ids: [...feeders, muleHub, tier2Relay, exitCurrent],
+      involved_transaction_ids: sTxIds,
       involved_merchant_ids: [],
-    },
-    {
-      scenario_id: 'GT-MULE-RING-02',
+    });
+  }
+
+  // SCENARIO 2: Secondary Salary-Account Mule Collector & Rapid IMPS Relay (Day 47)
+  // 5 feeders (ACC-CBE-0071..0075) -> ACC-CBE-0078 -> ACC-CBE-0099
+  {
+    const feeders = [
+      'ACC-CBE-0071',
+      'ACC-CBE-0072',
+      'ACC-CBE-0073',
+      'ACC-CBE-0074',
+      'ACC-CBE-0075',
+    ];
+    const muleCollector = 'ACC-CBE-0078';
+    const exitAccount = 'ACC-CBE-0099';
+    const sTxIds: string[] = [];
+    let inflowTotal = 0;
+
+    feeders.forEach((fId, idx) => {
+      const amt = 29500 + idx * 1400;
+      inflowTotal += amt;
+      sTxIds.push(
+        pushTx({
+          senderId: fId,
+          receiverId: muleCollector,
+          amount: amt,
+          channel: 'UPI',
+          timestamp: isoAt(47, 11, 10 + idx * 9),
+        })
+      );
+    });
+
+    sTxIds.push(
+      pushTx({
+        senderId: muleCollector,
+        receiverId: exitAccount,
+        amount: Math.round(inflowTotal * 0.972),
+        channel: 'IMPS',
+        timestamp: isoAt(47, 12, 4),
+      })
+    );
+
+    registerScenario({
+      scenario_id: 'SCEN-MULE-02',
       scenario_type: 'MULE_ACCOUNT_NETWORK',
-      title: 'Sulur Industrial Mule Aggregation Ring (ACC-CBE-0216 / ACC-CBE-0217)',
-      description:
-        '6 feeder accounts funnel ₹2.64L into ACC-CBE-0216, which forwards 98% within 48 minutes to ACC-CBE-0217 and drains to external clearing.',
-      involved_account_ids: [
-        'ACC-CBE-0210', 'ACC-CBE-0211', 'ACC-CBE-0212', 'ACC-CBE-0213',
-        'ACC-CBE-0214', 'ACC-CBE-0215', 'ACC-CBE-0216', 'ACC-CBE-0217',
-        'ACC-CBE-0890',
-      ],
-      involved_transaction_ids: mapIdxs(mule2TempIdxs),
+      title: 'Salary-Account Mule Collector & Rapid IMPS Exit (ACC-CBE-0078 → ACC-CBE-0099)',
+      description: '5 salary feeders converge on ACC-CBE-0078 before an immediate 97.2% IMPS sweep into ACC-CBE-0099.',
+      involved_account_ids: [...feeders, muleCollector, exitAccount],
+      involved_transaction_ids: sTxIds,
       involved_merchant_ids: [],
-    },
-    {
-      scenario_id: 'GT-CIRCULAR-LOOP-01',
+    });
+  }
+
+  // SCENARIO 3: 3-Hop Rapid Round-Trip Circular Layering Loop (Day 36)
+  // ACC-CBE-0093 -> ACC-CBE-0094 -> ACC-CBE-0095 -> ACC-CBE-0093 within 1.9 hours
+  {
+    const sTxIds = [
+      pushTx({
+        senderId: 'ACC-CBE-0093',
+        receiverId: 'ACC-CBE-0094',
+        amount: 380000,
+        channel: 'NEFT',
+        transactionType: 'INVOICE_SETTLEMENT',
+        timestamp: isoAt(36, 6, 15),
+      }),
+      pushTx({
+        senderId: 'ACC-CBE-0094',
+        receiverId: 'ACC-CBE-0095',
+        amount: 374000,
+        channel: 'IMPS',
+        transactionType: 'TRANSFER',
+        timestamp: isoAt(36, 7, 10),
+      }),
+      pushTx({
+        senderId: 'ACC-CBE-0095',
+        receiverId: 'ACC-CBE-0093',
+        amount: 369500,
+        channel: 'NEFT',
+        transactionType: 'INVOICE_SETTLEMENT',
+        timestamp: isoAt(36, 8, 10),
+      }),
+    ];
+
+    registerScenario({
+      scenario_id: 'SCEN-CIRC-01',
       scenario_type: 'CIRCULAR_TRANSACTION',
-      title: '3-Hop Rapid Round-Trip Circular Loop (ACC-CBE-0812 → 0813 → 0814 → 0812)',
-      description:
-        'Directed 3-hop cycle rotating ₹4.40L back to origin account ACC-CBE-0812 within 5 hours with 97.9% principal retention.',
-      involved_account_ids: ['ACC-CBE-0812', 'ACC-CBE-0813', 'ACC-CBE-0814'],
-      involved_transaction_ids: mapIdxs(loop1TempIdxs),
+      title: '3-Hop Rapid Round-Trip Layering Cycle (ACC-CBE-0093 → 0094 → 0095 → 0093)',
+      description: '₹3.80L round-tripped through 3 current accounts within 1.9 hours via NEFT/IMPS.',
+      involved_account_ids: ['ACC-CBE-0093', 'ACC-CBE-0094', 'ACC-CBE-0095'],
+      involved_transaction_ids: sTxIds,
       involved_merchant_ids: [],
-    },
-    {
-      scenario_id: 'GT-CIRCULAR-LOOP-02',
+    });
+  }
+
+  // SCENARIO 4: 4-Hop Rapid Commercial Layering Ring (Day 50)
+  // ACC-CBE-0101 -> ACC-CBE-0102 -> ACC-CBE-0103 -> ACC-CBE-0104 -> ACC-CBE-0101 within 4.8 hours
+  {
+    const sTxIds = [
+      pushTx({
+        senderId: 'ACC-CBE-0101',
+        receiverId: 'ACC-CBE-0102',
+        amount: 640000,
+        channel: 'NEFT',
+        transactionType: 'INVOICE_SETTLEMENT',
+        timestamp: isoAt(50, 5, 0),
+      }),
+      pushTx({
+        senderId: 'ACC-CBE-0102',
+        receiverId: 'ACC-CBE-0103',
+        amount: 631000,
+        channel: 'NEFT',
+        transactionType: 'INVOICE_SETTLEMENT',
+        timestamp: isoAt(50, 6, 30),
+      }),
+      pushTx({
+        senderId: 'ACC-CBE-0103',
+        receiverId: 'ACC-CBE-0104',
+        amount: 624000,
+        channel: 'IMPS',
+        transactionType: 'TRANSFER',
+        timestamp: isoAt(50, 8, 5),
+      }),
+      pushTx({
+        senderId: 'ACC-CBE-0104',
+        receiverId: 'ACC-CBE-0101',
+        amount: 618000,
+        channel: 'NEFT',
+        transactionType: 'INVOICE_SETTLEMENT',
+        timestamp: isoAt(50, 9, 50),
+      }),
+    ];
+
+    registerScenario({
+      scenario_id: 'SCEN-CIRC-02',
       scenario_type: 'CIRCULAR_TRANSACTION',
-      title: '4-Hop Rapid Layering Circular Loop (ACC-CBE-0840 → 0841 → 0842 → 0843 → 0840)',
-      description:
-        'Directed 4-hop cycle rotating ₹6.20L across 4 current accounts within 9 hours with 96.4% principal retention.',
-      involved_account_ids: ['ACC-CBE-0840', 'ACC-CBE-0841', 'ACC-CBE-0842', 'ACC-CBE-0843'],
-      involved_transaction_ids: mapIdxs(loop2TempIdxs),
+      title: '4-Hop Rapid Layering Loop (ACC-CBE-0101 → 0102 → 0103 → 0104 → 0101)',
+      description: '₹6.40L rotated across 4 commercial current accounts within 4.8 hours with minor fee decay.',
+      involved_account_ids: ['ACC-CBE-0101', 'ACC-CBE-0102', 'ACC-CBE-0103', 'ACC-CBE-0104'],
+      involved_transaction_ids: sTxIds,
       involved_merchant_ids: [],
-    },
-    {
-      scenario_id: 'GT-STRUCTURING-01',
+    });
+  }
+
+  // SCENARIO 5: Sub-₹50,000 Reporting-Threshold Structuring Burst (Day 44)
+  // ACC-CBE-0031 -> ACC-CBE-0106 (6 consecutive split transfers ₹47.8k–₹49.7k within 48 minutes)
+  {
+    const splitAmounts = [47800, 48400, 49100, 48900, 49450, 49700];
+    const sTxIds = splitAmounts.map((amt, idx) =>
+      pushTx({
+        senderId: 'ACC-CBE-0031',
+        receiverId: 'ACC-CBE-0106',
+        amount: amt,
+        channel: idx % 2 === 0 ? 'IMPS' : 'UPI',
+        timestamp: isoAt(44, 14, 12 + idx * 8),
+      })
+    );
+
+    registerScenario({
+      scenario_id: 'SCEN-STRUCT-01',
       scenario_type: 'TRANSACTION_STRUCTURING',
-      title: 'Sub-₹50k Smurfing / Structuring Burst (ACC-CBE-0320 → ACC-CBE-0880)',
-      description:
-        '8 consecutive transfers between ₹48,150 and ₹49,620 within 56 minutes totalling ₹3.91L to evade the ₹50,000 reporting threshold.',
-      involved_account_ids: ['ACC-CBE-0320', 'ACC-CBE-0880'],
-      involved_transaction_ids: mapIdxs(struct1TempIdxs),
+      title: 'Sub-₹50,000 Reporting-Threshold Smurfing Burst (ACC-CBE-0031 → ACC-CBE-0106)',
+      description: '6 consecutive transfers between ₹47,800 and ₹49,700 executed in 48 minutes to stay under ₹50,000 reporting limit.',
+      involved_account_ids: ['ACC-CBE-0031', 'ACC-CBE-0106'],
+      involved_transaction_ids: sTxIds,
       involved_merchant_ids: [],
-    },
-    {
-      scenario_id: 'GT-STRUCTURING-02',
-      scenario_type: 'TRANSACTION_STRUCTURING',
-      title: 'Sub-₹50k Threshold Splitting Sequence (ACC-CBE-0415 → ACC-CBE-0912)',
-      description:
-        '7 consecutive IMPS transfers between ₹47,950 and ₹49,510 within 42 minutes totalling ₹3.41L just below ₹50,000.',
-      involved_account_ids: ['ACC-CBE-0415', 'ACC-CBE-0912'],
-      involved_transaction_ids: mapIdxs(struct2TempIdxs),
-      involved_merchant_ids: [],
-    },
-    {
-      scenario_id: 'GT-MERCHANT-SPIKE-01',
-      scenario_type: 'SUSPICIOUS_MERCHANT',
-      title: 'Midnight Bullion Settlement Surge & Reversal Anomaly (MER-CBE-142)',
-      description:
-        '12 high-value midnight transactions (₹94k–₹1.40L) into Kovai Gold & Bullion Traders (ACC-CBE-0995) with 25% rapid reversal rate.',
-      involved_account_ids: [
-        'ACC-CBE-0995', 'ACC-CBE-0510', 'ACC-CBE-0511', 'ACC-CBE-0512',
-        'ACC-CBE-0513', 'ACC-CBE-0514', 'ACC-CBE-0515',
-      ],
-      involved_transaction_ids: mapIdxs(mer1TempIdxs),
-      involved_merchant_ids: ['MER-CBE-142'],
-    },
-    {
-      scenario_id: 'GT-MERCHANT-SPIKE-02',
-      scenario_type: 'SUSPICIOUS_MERCHANT',
-      title: 'Mule-Connected Merchant Volume Spike (MER-CBE-148)',
-      description:
-        '10 high-value NEFT settlements into Noyyal Agro Machinery Exports (ACC-CBE-0998) originating from flagged mule aggregators.',
-      involved_account_ids: [
-        'ACC-CBE-0998', 'ACC-CBE-0108', 'ACC-CBE-0216',
-        'ACC-CBE-0540', 'ACC-CBE-0541', 'ACC-CBE-0542',
-      ],
-      involved_transaction_ids: mapIdxs(mer2TempIdxs),
-      involved_merchant_ids: ['MER-CBE-148'],
-    },
-    {
-      scenario_id: 'GT-ATO-01',
+    });
+  }
+
+  // SCENARIO 6: Midnight Account Takeover & Foreign Proxy Drain (Day 52)
+  // ACC-CBE-0007 (home DEV-CBE-007) hijacked via DEV-CBE-024 (Frankfurt Proxy) draining ₹3,45,000 in 18 mins
+  {
+    const sTxIds = [
+      pushTx({
+        senderId: 'ACC-CBE-0007',
+        receiverId: 'ACC-CBE-0105',
+        amount: 125000,
+        channel: 'Internet banking',
+        deviceId: FOREIGN_PROXY_DEVICE_ID,
+        location: 'Frankfurt Exit Proxy (Foreign)',
+        timestamp: isoAt(52, 1, 40),
+      }),
+      pushTx({
+        senderId: 'ACC-CBE-0007',
+        receiverId: 'ACC-CBE-0105',
+        amount: 115000,
+        channel: 'IMPS',
+        deviceId: FOREIGN_PROXY_DEVICE_ID,
+        location: 'Frankfurt Exit Proxy (Foreign)',
+        timestamp: isoAt(52, 1, 49),
+      }),
+      pushTx({
+        senderId: 'ACC-CBE-0007',
+        receiverId: 'ACC-CBE-0107',
+        amount: 105000,
+        channel: 'Internet banking',
+        deviceId: FOREIGN_PROXY_DEVICE_ID,
+        location: 'Frankfurt Exit Proxy (Foreign)',
+        timestamp: isoAt(52, 1, 58),
+      }),
+    ];
+
+    registerScenario({
+      scenario_id: 'SCEN-ATO-01',
       scenario_type: 'ACCOUNT_TAKEOVER',
-      title: 'Device-Switch & Remote Proxy Balance Drain (ACC-CBE-0045)',
-      description:
-        'Unrecognized proxy device DEV-CBE-099 replaces registered Pollachi device DEV-CBE-012 and drains ₹5.27L across 3 rapid transfers in 15 minutes.',
-      involved_account_ids: ['ACC-CBE-0045', 'ACC-CBE-0945', 'ACC-CBE-0890'],
-      involved_transaction_ids: mapIdxs(ato1TempIdxs),
+      title: 'Midnight Account Takeover & Foreign Proxy Drain (ACC-CBE-0007 via DEV-CBE-024)',
+      description: 'Foreign exit proxy DEV-CBE-024 hijacks ACC-CBE-0007 at 01:40 UTC and drains ₹3.45L across 3 rapid transfers.',
+      involved_account_ids: ['ACC-CBE-0007', 'ACC-CBE-0105', 'ACC-CBE-0107'],
+      involved_transaction_ids: sTxIds,
       involved_merchant_ids: [],
-    },
-    {
-      scenario_id: 'GT-ATO-02',
-      scenario_type: 'ACCOUNT_TAKEOVER',
-      title: 'Salary Account Credential Compromise & Rapid Drain (ACC-CBE-0640)',
-      description:
-        'Foreign device DEV-CBE-099 executes 3 consecutive high-value outflows totalling ₹4.09L within 19 minutes during off-hours.',
-      involved_account_ids: ['ACC-CBE-0640', 'ACC-CBE-0890', 'ACC-CBE-0945'],
-      involved_transaction_ids: mapIdxs(ato2TempIdxs),
-      involved_merchant_ids: [],
-    },
-    {
-      scenario_id: 'GT-SHARED-DEVICE-01',
+    });
+  }
+
+  // SCENARIO 7: Shared-Device Coordinated Identity Ring (Day 49)
+  // DEV-CBE-023 operating 6 accounts (ACC-CBE-0041..0046) sending synchronized transfers to ACC-CBE-0108
+  {
+    const ringAccounts = [
+      'ACC-CBE-0041',
+      'ACC-CBE-0042',
+      'ACC-CBE-0043',
+      'ACC-CBE-0044',
+      'ACC-CBE-0045',
+      'ACC-CBE-0046',
+    ];
+    const targetAcc = 'ACC-CBE-0108';
+    const sTxIds = ringAccounts.map((accId, idx) =>
+      pushTx({
+        senderId: accId,
+        receiverId: targetAcc,
+        amount: 51000 + idx * 1000,
+        channel: idx % 2 === 0 ? 'UPI' : 'IMPS',
+        deviceId: SHARED_EMULATOR_DEVICE_ID,
+        location: 'Tiruppur Shared Hub, TN',
+        timestamp: isoAt(49, 13, 5 + idx * 6),
+      })
+    );
+
+    registerScenario({
+      scenario_id: 'SCEN-DEVICE-01',
       scenario_type: 'SHARED_DEVICE_IDENTITY',
-      title: 'Emulator Device Shared Across 6 Coordinated Accounts (DEV-CBE-098)',
-      description:
-        'Single Android device fingerprint DEV-CBE-098 operates 6 distinct customer accounts executing synchronized IMPS outflows to ACC-CBE-0930.',
-      involved_account_ids: [
-        'ACC-CBE-0560', 'ACC-CBE-0561', 'ACC-CBE-0562', 'ACC-CBE-0563',
-        'ACC-CBE-0564', 'ACC-CBE-0565', 'ACC-CBE-0930',
-      ],
-      involved_transaction_ids: mapIdxs(sharedDevTempIdxs),
+      title: 'Shared-Device Coordinated Identity Ring (DEV-CBE-023 across 6 Accounts)',
+      description: 'Emulator device DEV-CBE-023 operates 6 distinct savings accounts (ACC-CBE-0041..0046) in synchronized outflows to ACC-CBE-0108.',
+      involved_account_ids: [...ringAccounts, targetAcc],
+      involved_transaction_ids: sTxIds,
       involved_merchant_ids: [],
+    });
+  }
+
+  // SCENARIO 8: Collusive High-Ticket Midnight Merchant Surge & Reversal Spike (Day 54)
+  // MER-CBE-019 (Kongu Bullion & Gold Exports, settlement ACC-CBE-0119)
+  // 9 completed high-ticket midnight POS/UPI payments (>= ₹94k) + 2 reversed payments
+  {
+    const merchant = merchants.find((m) => m.merchant_id === 'MER-CBE-019')!;
+    const payers = [
+      'ACC-CBE-0051',
+      'ACC-CBE-0052',
+      'ACC-CBE-0053',
+      'ACC-CBE-0054',
+      'ACC-CBE-0055',
+      'ACC-CBE-0056',
+      'ACC-CBE-0057',
+      'ACC-CBE-0058',
+      'ACC-CBE-0020', // Cross-links mule hub to collusive bullion merchant
+    ];
+    const sTxIds: string[] = [];
+
+    payers.forEach((payerId, idx) => {
+      sTxIds.push(
+        pushTx({
+          senderId: payerId,
+          receiverId: merchant.settlement_account_id,
+          receiverType: 'merchant',
+          merchantId: merchant.merchant_id,
+          amount: 94000 + idx * 3200,
+          channel: idx % 2 === 0 ? 'POS' : 'UPI',
+          transactionType: 'MERCHANT_PAYMENT',
+          timestamp: isoAt(54, 1 + Math.floor(idx / 4), 10 + (idx % 4) * 12),
+          status: 'COMPLETED',
+        })
+      );
+    });
+
+    // 2 anomalous reversals on the same merchant (not counted as suspicious COMPLETED txs by engine, so keep separate from gtSuspiciousTxIds)
+    pushTx({
+      senderId: 'ACC-CBE-0059',
+      receiverId: merchant.settlement_account_id,
+      receiverType: 'merchant',
+      merchantId: merchant.merchant_id,
+      amount: 98500,
+      channel: 'POS',
+      transactionType: 'MERCHANT_PAYMENT',
+      timestamp: isoAt(54, 2, 42),
+      status: 'REVERSED',
+    });
+    pushTx({
+      senderId: 'ACC-CBE-0060',
+      receiverId: merchant.settlement_account_id,
+      receiverType: 'merchant',
+      merchantId: merchant.merchant_id,
+      amount: 104000,
+      channel: 'POS',
+      transactionType: 'MERCHANT_PAYMENT',
+      timestamp: isoAt(54, 3, 5),
+      status: 'REVERSED',
+    });
+
+    registerScenario({
+      scenario_id: 'SCEN-MERCH-01',
+      scenario_type: 'SUSPICIOUS_MERCHANT',
+      title: 'Collusive High-Ticket Midnight Merchant Surge (MER-CBE-019 / ACC-CBE-0119)',
+      description: 'Kongu Bullion & Gold Exports (MER-CBE-019) settles 9 midnight high-value tickets (>= ₹94k) plus 2 reversals, cross-linked with mule hub ACC-CBE-0020.',
+      involved_account_ids: [...payers, merchant.settlement_account_id],
+      involved_transaction_ids: sTxIds,
+      involved_merchant_ids: [merchant.merchant_id],
+    });
+  }
+
+  // NEGATIVE CONTROL: Legitimate 38-Day Recurring Agro-Cotton & Textile Trade Cycle
+  // ACC-CBE-0109 -> ACC-CBE-0110 -> ACC-CBE-0111 -> ACC-CBE-0109 spaced 19 days apart (MUST NOT BE FLAGGED)
+  const legitimateNegativeControlAccountIds = [...LEGIT_NEGATIVE_CONTROL_ACCOUNTS];
+  const legitimateNegativeControlTxIds = [
+    pushTx({
+      senderId: 'ACC-CBE-0109',
+      receiverId: 'ACC-CBE-0110',
+      amount: 240000,
+      channel: 'NEFT',
+      transactionType: 'INVOICE_SETTLEMENT',
+      timestamp: isoAt(5, 6, 30),
+    }),
+    pushTx({
+      senderId: 'ACC-CBE-0110',
+      receiverId: 'ACC-CBE-0111',
+      amount: 228000,
+      channel: 'NEFT',
+      transactionType: 'INVOICE_SETTLEMENT',
+      timestamp: isoAt(24, 7, 15),
+    }),
+    pushTx({
+      senderId: 'ACC-CBE-0111',
+      receiverId: 'ACC-CBE-0109',
+      amount: 215000,
+      channel: 'NEFT',
+      transactionType: 'INVOICE_SETTLEMENT',
+      timestamp: isoAt(43, 8, 10),
+    }),
+  ];
+
+  // ============================================================================
+  // 7. GENERATE REALISTIC NORMAL BANKING ACTIVITY TO REACH EXACT `txTarget` (425)
+  //    Structured to connect ALL 120 accounts and ALL 20 merchants into a rich,
+  //    authentic branch graph while guaranteeing ZERO accidental false positives.
+  // ============================================================================
+  const legitMerchants = merchants.filter((m) => m.merchant_id !== 'MER-CBE-019');
+  const payrollEmployers = ['ACC-CBE-0096', 'ACC-CBE-0097', 'ACC-CBE-0100', 'ACC-CBE-0112'];
+  const nonCycleCurrents = [
+    'ACC-CBE-0096',
+    'ACC-CBE-0097',
+    'ACC-CBE-0098',
+    'ACC-CBE-0099',
+    'ACC-CBE-0100',
+    'ACC-CBE-0105',
+    'ACC-CBE-0106',
+    'ACC-CBE-0107',
+    'ACC-CBE-0108',
+    'ACC-CBE-0112',
+  ];
+
+  // Track which accounts already have at least one edge so every single branch account appears in the full graph
+  const touchedAccounts = new Set<string>();
+  for (const t of transactions) {
+    touchedAccounts.add(t.sender_account_id);
+    touchedAccounts.add(t.receiver_account_id);
+  }
+
+  // 7a. Monthly Payroll / Salary Credits (24 salary accounts across 2 payroll cycles = 48 txs)
+  for (let monthIdx = 0; monthIdx < 2 && transactions.length < txTarget; monthIdx++) {
+    const payDay = monthIdx === 0 ? 4 : 34;
+    for (let s = 69; s <= 92 && transactions.length < txTarget; s++) {
+      const salAccId = padId('ACC-CBE', s, 4);
+      const employerId = payrollEmployers[(s - 69) % payrollEmployers.length];
+      // Salary amount ₹24,000–₹42,500 (strictly below ₹45k structuring band and ₹50k cycle threshold)
+      const salAmt = 24000 + rng.nextInt(0, 185) * 100;
+      pushTx({
+        senderId: employerId,
+        receiverId: salAccId,
+        amount: salAmt,
+        channel: 'NEFT',
+        transactionType: 'SALARY_CREDIT',
+        timestamp: isoAt(payDay + (s % 2), 4 + (s % 6), rng.nextInt(0, 59)),
+      });
+      touchedAccounts.add(employerId);
+      touchedAccounts.add(salAccId);
     }
-  );
+  }
 
-  const suspiciousTransactionIds = Array.from(suspiciousTxTempIndexes)
-    .map((idx) => originalToFinalTxId.get(idx) ?? '')
-    .filter(Boolean);
+  // 7b. Ensure every untouched savings/current/settlement account has active normal transactions
+  //     connecting into the branch merchant & retail backbone
+  for (let i = 1; i <= 120 && transactions.length < txTarget; i++) {
+    const acc = accounts[i - 1];
+    if (sharedDeviceRingAccountIds.has(acc.account_id)) continue; // keep ring accounts clean outside planted burst
+    if (touchedAccounts.has(acc.account_id)) continue;
 
-  const legitimateNegativeControlTxIds = Array.from(negativeControlTxTempIndexes)
-    .map((idx) => originalToFinalTxId.get(idx) ?? '')
-    .filter(Boolean);
+    const merchant = legitMerchants[i % legitMerchants.length];
+    const amt = rng.nextInt(650, 14800);
+    pushTx({
+      senderId: acc.account_id,
+      receiverId: merchant.settlement_account_id,
+      receiverType: 'merchant',
+      merchantId: merchant.merchant_id,
+      amount: amt,
+      channel: i % 3 === 0 ? 'POS' : 'UPI',
+      transactionType: 'MERCHANT_PAYMENT',
+      timestamp: isoAt(rng.nextInt(1, 56), rng.nextInt(4, 15), rng.nextInt(0, 59)),
+    });
+    touchedAccounts.add(acc.account_id);
+    touchedAccounts.add(merchant.settlement_account_id);
+  }
+
+  // 7c. Ensure every legitimate merchant (MER-CBE-001..018, 020) has healthy retail activity
+  for (let mIdx = 0; mIdx < legitMerchants.length && transactions.length < txTarget; mIdx++) {
+    const mer = legitMerchants[mIdx];
+    const paymentsForMer = 5;
+    for (let k = 0; k < paymentsForMer && transactions.length < txTarget; k++) {
+      // Pick retail/salary customer accounts (1..92) excluding shared-device ring accounts
+      let custNum = ((mIdx * 5 + k * 7 + rng.nextInt(1, 15)) % 92) + 1;
+      if (custNum >= 41 && custNum <= 46) custNum = ((custNum + 10) % 92) + 1;
+      const senderId = padId('ACC-CBE', custNum, 4);
+      const amt =
+        mer.merchant_id === 'MER-CBE-020'
+          ? rng.nextInt(18000, 39000)
+          : rng.nextInt(450, 19500);
+      pushTx({
+        senderId,
+        receiverId: mer.settlement_account_id,
+        receiverType: 'merchant',
+        merchantId: mer.merchant_id,
+        amount: amt,
+        channel: k % 3 === 0 ? 'POS' : 'UPI',
+        transactionType: 'MERCHANT_PAYMENT',
+        timestamp: isoAt(rng.nextInt(1, 57), rng.nextInt(4, 16), rng.nextInt(0, 59)),
+        status: rng.next() > 0.03 ? 'COMPLETED' : 'FAILED',
+      });
+    }
+  }
+
+  // 7d. Normal B2B Commercial Invoice Settlements (strictly DAG order low->high index so zero accidental cycles)
+  const b2bTargetCount = Math.min(28, Math.max(0, txTarget - transactions.length));
+  for (let b = 0; b < b2bTargetCount && transactions.length < txTarget; b++) {
+    const idxA = b % (nonCycleCurrents.length - 1);
+    const idxB = Math.min(nonCycleCurrents.length - 1, idxA + 1 + (b % 3));
+    if (idxA === idxB) continue;
+    const senderId = nonCycleCurrents[idxA];
+    const receiverId = nonCycleCurrents[idxB];
+    // Spread across different days (day 2..55) so no velocity/mule trigger occurs
+    const day = 2 + ((b * 2) % 54);
+    const amt = rng.nextInt(54000, 138000);
+    pushTx({
+      senderId,
+      receiverId,
+      amount: amt,
+      channel: b % 2 === 0 ? 'NEFT' : 'IMPS',
+      transactionType: 'INVOICE_SETTLEMENT',
+      timestamp: isoAt(day, rng.nextInt(5, 13), rng.nextInt(0, 59)),
+    });
+  }
+
+  // 7e. Remaining normal retail P2P transfers, beneficiary payouts, and ATM withdrawals up to exact `txTarget`
+  let safetyLoop = 0;
+  while (transactions.length < txTarget && safetyLoop < txTarget * 4) {
+    safetyLoop++;
+    const roll = rng.next();
+
+    // Pick a normal sender from savings/salary/current accounts (1..112), excluding shared-device ring accounts
+    let senderNum = rng.nextInt(1, 112);
+    if (senderNum >= 41 && senderNum <= 46) senderNum = rng.nextInt(1, 40);
+    const senderId = padId('ACC-CBE', senderNum, 4);
+    const day = rng.nextInt(0, 58);
+    const hour = rng.nextInt(4, 16); // Normal daytime IST banking hours (09:30–21:30 IST)
+    const minute = rng.nextInt(0, 59);
+
+    if (roll < 0.34) {
+      // Merchant payment (retail UPI/POS, ₹350–₹18,500)
+      const mer = rng.pick(legitMerchants);
+      pushTx({
+        senderId,
+        receiverId: mer.settlement_account_id,
+        receiverType: 'merchant',
+        merchantId: mer.merchant_id,
+        amount: rng.nextInt(350, 18500),
+        channel: roll < 0.24 ? 'UPI' : 'POS',
+        transactionType: 'MERCHANT_PAYMENT',
+        timestamp: isoAt(day, hour, minute),
+        status: rng.next() > 0.025 ? 'COMPLETED' : 'FAILED',
+      });
+    } else if (roll < 0.72) {
+      // P2P retail/family transfer (₹800–₹32,000, safely below structuring & cycle thresholds)
+      let recvNum = rng.nextInt(1, 112);
+      if (recvNum === senderNum || (recvNum >= 41 && recvNum <= 46)) {
+        recvNum = (senderNum % 40) + 1;
+        if (recvNum === senderNum) recvNum = (recvNum % 40) + 1;
+      }
+      // Keep receivers off mule hubs on their attack days to avoid inflating fan-in counts
+      const receiverId = padId('ACC-CBE', recvNum, 4);
+      if ((receiverId === 'ACC-CBE-0020' && day === 42) || (receiverId === 'ACC-CBE-0078' && day === 47)) {
+        continue;
+      }
+      const ch: TransactionChannel =
+        roll < 0.54 ? 'UPI' : roll < 0.65 ? 'IMPS' : 'Internet banking';
+      pushTx({
+        senderId,
+        receiverId,
+        amount: rng.nextInt(800, 32000),
+        channel: ch,
+        transactionType: 'TRANSFER',
+        timestamp: isoAt(day, hour, minute),
+        status: rng.next() > 0.02 ? 'COMPLETED' : 'PENDING',
+      });
+    } else if (roll < 0.88) {
+      // External beneficiary remittance (NEFT/IMPS, ₹3,500–₹36,000)
+      const ben = rng.pick(beneficiaries);
+      const internalTransitAcc = padId('ACC-CBE', rng.nextInt(96, 112), 4);
+      if (internalTransitAcc === senderId) continue;
+      pushTx({
+        senderId,
+        receiverId: internalTransitAcc,
+        receiverType: 'beneficiary',
+        beneficiaryId: ben.beneficiary_id,
+        amount: rng.nextInt(3500, 36000),
+        channel: roll < 0.8 ? 'NEFT' : 'IMPS',
+        transactionType: 'TRANSFER',
+        timestamp: isoAt(day, hour, minute),
+      });
+    } else {
+      // ATM cash withdrawal (self-account, ₹1,000–₹15,000)
+      pushTx({
+        senderId,
+        receiverId: senderId,
+        amount: rng.nextInt(2, 30) * 500,
+        channel: 'ATM',
+        transactionType: 'CASH_WITHDRAWAL',
+        timestamp: isoAt(day, hour, minute),
+      });
+    }
+  }
+
+  // Sort transactions chronologically for realistic bank ledger ordering while keeping stable IDs
+  transactions.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 
   const branch: BankBranchRecord = {
     branch_id: DEMO_BRANCH_ID,
     branch_name: DEMO_BRANCH_NAME,
-    ifsc_code: 'CRBK0004102',
-    region: 'Kongu Nadu Western Zone',
+    ifsc_code: 'CCAB0004218',
+    region: 'Western Tamil Nadu',
     district: 'Coimbatore',
     state: 'Tamil Nadu',
     total_accounts: accounts.length,
@@ -1286,11 +1116,11 @@ export function generateSyntheticBankDataset(
     transactions,
     evaluationGroundTruth: {
       scenarios,
-      suspiciousAccountIds: Array.from(suspiciousAccountIds),
-      suspiciousTransactionIds,
-      suspiciousMerchantIds: Array.from(suspiciousMerchantIds),
+      suspiciousAccountIds: Array.from(gtSuspiciousAccIds),
+      suspiciousTransactionIds: gtSuspiciousTxIds,
+      suspiciousMerchantIds: Array.from(gtSuspiciousMerchantIds),
       legitimateNegativeControlTxIds,
-      legitimateNegativeControlAccountIds: Array.from(negativeControlAccountIds),
+      legitimateNegativeControlAccountIds,
     },
   };
 }

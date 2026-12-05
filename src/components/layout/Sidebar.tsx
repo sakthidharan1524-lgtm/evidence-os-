@@ -158,10 +158,10 @@ export function Sidebar() {
           {!sidebarCollapsed && (
             <div className="min-w-0 flex-1">
               <div className="text-xs font-semibold text-white truncate">
-                {user?.displayName || 'Coimbatore Rural Bank'}
+                {user?.displayName || 'Coimbatore Commercial Bank'}
               </div>
               <div className="text-[10px] font-mono text-emerald-400 truncate">
-                Demo Branch • BR-CBE-RURAL-01
+                RS Puram Branch • BR-CBE-RURAL-01
               </div>
             </div>
           )}

@@ -102,8 +102,8 @@ function computeStructuredClusterPositions(
   if (nodes.length <= 16) {
     const cx = 480;
     const cy = 320;
-    const hub =
-      nodes.reduce((best, n) => (n.riskScore > best.riskScore ? n : best), nodes[0]) || nodes[0];
+    // In account_investigation ego-graphs, the focal account is emitted first by buildBranchGraphPayload
+    const hub = nodes[0];
     positions[hub.id] = { x: cx, y: cy };
     const others = nodes.filter((n) => n.id !== hub.id);
     const radius = Math.max(150, others.length * 24);
@@ -117,18 +117,18 @@ function computeStructuredClusterPositions(
     return positions;
   }
 
-  const LEGIT_CYCLE_IDS = new Set(['ACC-CBE-0890', 'ACC-CBE-0891', 'ACC-CBE-0892']);
+  const LEGIT_CYCLE_IDS = new Set(['ACC-CBE-0109', 'ACC-CBE-0110', 'ACC-CBE-0111']);
   const nodeById = new Map<string, BranchGraphNode>();
   nodes.forEach((n) => nodeById.set(n.id, n));
 
-  // Build adjacency so 1-hop context nodes without an explicit clusterId sit next to their parent cluster
+  // Build adjacency so 1-hop context nodes connected directly to a suspicious cluster sit neatly with it
   const neighborClusterMap = new Map<string, string>();
   for (const e of edges) {
     const src = nodeById.get(e.source);
     const tgt = nodeById.get(e.target);
-    if (src?.clusterId && !tgt?.clusterId) {
+    if (src?.clusterId && !tgt?.clusterId && e.isSuspicious) {
       neighborClusterMap.set(e.target, src.clusterId);
-    } else if (tgt?.clusterId && !src?.clusterId) {
+    } else if (tgt?.clusterId && !src?.clusterId && e.isSuspicious) {
       neighborClusterMap.set(e.source, tgt.clusterId);
     }
   }
@@ -140,39 +140,59 @@ function computeStructuredClusterPositions(
       groupKey = 'CLU-LEGIT-CYCLE';
     }
     if (!groupKey) {
-      groupKey = 'CLU-CONTEXT';
+      // Partition normal branch network entities into clean commercial zones so a full 140+ node graph stays crisp
+      if (n.entityType === 'merchant' || n.subType === 'merchant_settlement') {
+        groupKey = 'CLU-NORM-MERCHANTS';
+      } else if (n.subType === 'salary') {
+        groupKey = 'CLU-NORM-SALARY';
+      } else if (n.subType === 'current') {
+        groupKey = 'CLU-NORM-COMMERCIAL';
+      } else {
+        // Split retail savings customers into 2 balanced hubs for readable spacing
+        const numericTail = Number(n.id.replace(/\D/g, '')) || 0;
+        groupKey = numericTail % 2 === 0 ? 'CLU-NORM-RETAIL-A' : 'CLU-NORM-RETAIL-B';
+      }
     }
     const list = clusterGroups.get(groupKey) ?? [];
     list.push(n);
     clusterGroups.set(groupKey, list);
   }
 
-  const activeGroups = Array.from(clusterGroups.entries()).filter(([, list]) => list.length > 0);
+  // Order suspicious fraud clusters first (top rows), then legitimate negative control, then normal branch commercial zones
+  const activeGroups = Array.from(clusterGroups.entries())
+    .filter(([, list]) => list.length > 0)
+    .sort(([keyA], [keyB]) => {
+      const rank = (k: string) =>
+        k.startsWith('CLU-NORM') ? 2 : k === 'CLU-LEGIT-CYCLE' ? 1 : 0;
+      const diff = rank(keyA) - rank(keyB);
+      return diff !== 0 ? diff : keyA.localeCompare(keyB);
+    });
 
-  // Arrange cluster centers in a clean 4-column grid
+  // Arrange cluster centers in a compact, well-spaced 4-column grid with suspicious clusters prominently at top
   const cols = 4;
-  const zoneWidth = 540;
-  const zoneHeight = 450;
+  const zoneWidth = 500;
+  const zoneHeight = 430;
 
   activeGroups.forEach(([groupKey, groupNodes], groupIdx) => {
     const col = groupIdx % cols;
     const row = Math.floor(groupIdx / cols);
-    const cx = col * zoneWidth + 280;
-    const cy = row * zoneHeight + 240;
+    const cx = col * zoneWidth + 260;
+    const cy = row * zoneHeight + 225;
 
     // For circular transaction rings (3-hop, 4-hop, or legitimate trade cycle), place nodes in a clean polygon loop
     const isCycleGroup =
       groupKey === 'CLU-LEGIT-CYCLE' ||
-      (groupNodes.length >= 3 &&
+      (!groupKey.startsWith('CLU-NORM') &&
+        groupNodes.length >= 3 &&
         groupNodes.length <= 6 &&
         groupNodes.every((n) => n.entityType === 'account'));
 
-    if (isCycleGroup && groupKey !== 'CLU-CONTEXT') {
+    if (isCycleGroup) {
       const sorted = [...groupNodes].sort((a, b) => a.id.localeCompare(b.id));
       const loopNodes = sorted.filter((n) => n.isSuspicious || LEGIT_CYCLE_IDS.has(n.id));
       const contextExtras = sorted.filter((n) => !loopNodes.includes(n));
 
-      const loopRadius = loopNodes.length <= 3 ? 110 : 130;
+      const loopRadius = loopNodes.length <= 3 ? 115 : 135;
       loopNodes.forEach((n, idx) => {
         const angle = (2 * Math.PI * idx) / Math.max(1, loopNodes.length) - Math.PI / 2;
         positions[n.id] = {
@@ -191,7 +211,7 @@ function computeStructuredClusterPositions(
       return;
     }
 
-    // For hub-based clusters (Mule, Structuring, Merchant, ATO, Shared Device), place hub at center
+    // For hub-based clusters & commercial branch zones, place highest-priority hub at center and concentric rings outside
     const sorted = [...groupNodes].sort((a, b) => {
       const aPriority =
         a.entityType === 'device'
@@ -200,7 +220,7 @@ function computeStructuredClusterPositions(
           ? 260
           : a.isBridgeNode
           ? 240
-          : a.riskScore;
+          : a.riskScore + (a.degree || 0) * 2;
       const bPriority =
         b.entityType === 'device'
           ? 300
@@ -208,7 +228,7 @@ function computeStructuredClusterPositions(
           ? 260
           : b.isBridgeNode
           ? 240
-          : b.riskScore;
+          : b.riskScore + (b.degree || 0) * 2;
       return bPriority - aPriority;
     });
 
@@ -218,10 +238,11 @@ function computeStructuredClusterPositions(
     }
 
     const satellites = sorted.slice(1);
-    const innerRing = satellites.slice(0, 12);
-    const outerRing = satellites.slice(12);
+    const innerRing = satellites.slice(0, 10);
+    const middleRing = satellites.slice(10, 26);
+    const outerRing = satellites.slice(26);
 
-    const innerRadius = Math.max(125, Math.min(180, innerRing.length * 16));
+    const innerRadius = Math.max(115, Math.min(165, innerRing.length * 16));
     innerRing.forEach((n, idx) => {
       const angle = (2 * Math.PI * idx) / Math.max(1, innerRing.length) - Math.PI / 2;
       positions[n.id] = {
@@ -230,7 +251,16 @@ function computeStructuredClusterPositions(
       };
     });
 
-    const outerRadius = innerRadius + 80;
+    const middleRadius = innerRadius + 78;
+    middleRing.forEach((n, idx) => {
+      const angle = (2 * Math.PI * idx) / Math.max(1, middleRing.length) + Math.PI / 8;
+      positions[n.id] = {
+        x: Math.round(cx + middleRadius * Math.cos(angle)),
+        y: Math.round(cy + middleRadius * Math.sin(angle)),
+      };
+    });
+
+    const outerRadius = middleRadius + 75;
     outerRing.forEach((n, idx) => {
       const angle = (2 * Math.PI * idx) / Math.max(1, outerRing.length);
       positions[n.id] = {
@@ -257,6 +287,10 @@ export function BranchCytoscapeCanvas({
   const handleSelectTx = onSelectTransaction || onInspectTransaction;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const cyRef = useRef<Core | null>(null);
+  const onSelectAccountRef = useRef(onSelectAccount);
+  useEffect(() => {
+    onSelectAccountRef.current = onSelectAccount;
+  }, [onSelectAccount]);
 
   const [selectedNode, setSelectedNode] = useState<BranchGraphNode | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<BranchGraphEdge | null>(null);
@@ -279,13 +313,17 @@ export function BranchCytoscapeCanvas({
     }
     const highlightNodeSet = new Set(highlight.nodeIds);
     const highlightEdgeSet = new Set(highlight.edgeIds);
+    const isSingleFocalAccountHighlight =
+      highlight.nodeIds.length === 1 && highlight.edgeIds.length === 0;
 
-    const edges = graph.edges.filter(
-      (e) =>
-        highlightEdgeSet.has(e.id) ||
-        e.transactionIds.some((txId) => highlightEdgeSet.has(txId)) ||
-        (highlightNodeSet.has(e.source) && highlightNodeSet.has(e.target))
-    );
+    const edges = graph.edges.filter((e) => {
+      if (highlightEdgeSet.has(e.id)) return true;
+      if (e.transactionIds.some((txId) => highlightEdgeSet.has(txId))) return true;
+      if (isSingleFocalAccountHighlight) {
+        return highlightNodeSet.has(e.source) || highlightNodeSet.has(e.target);
+      }
+      return highlightNodeSet.has(e.source) && highlightNodeSet.has(e.target);
+    });
     for (const e of edges) {
       highlightNodeSet.add(e.source);
       highlightNodeSet.add(e.target);
@@ -335,21 +373,38 @@ export function BranchCytoscapeCanvas({
       };
     });
 
+    const isLargeWholeBranchGraph = activeGraphData.edges.length > 100;
     const edges = activeGraphData.edges.map((e) => ({
       data: {
         id: e.id,
         source: e.source,
         target: e.target,
-        label: e.status === 'REVERSED' ? `REVERSED • ${e.label}` : e.label,
+        // Keep suspicious, device, settlement, and high-value labels crisp; hide noisy small retail labels when >100 edges
+        label:
+          e.status === 'REVERSED'
+            ? `REVERSED • ${e.label}`
+            : !isLargeWholeBranchGraph ||
+              e.isSuspicious ||
+              e.edgeType === 'USES_DEVICE' ||
+              e.edgeType === 'SETTLEMENT_LINK' ||
+              e.amount >= 150000
+            ? e.label
+            : '',
         edgeColor: getEdgeColor(e),
+        edgeOpacity:
+          e.isSuspicious || e.edgeType === 'USES_DEVICE' || e.edgeType === 'SETTLEMENT_LINK'
+            ? 0.96
+            : isLargeWholeBranchGraph
+            ? 0.26
+            : 0.8,
         width:
           e.edgeType === 'SETTLEMENT_LINK'
-            ? 2.8
+            ? 2.6
             : e.isSuspicious
-            ? 3.2
-            : e.amount >= 200000
-            ? 2.4
-            : 1.5,
+            ? 3.4
+            : e.amount >= 150000
+            ? 2.0
+            : 1.15,
         lineStyle:
           e.edgeType === 'USES_DEVICE' || e.status === 'REVERSED'
             ? 'dashed'
@@ -409,8 +464,9 @@ export function BranchCytoscapeCanvas({
         {
           selector: 'node[isSuspicious = "yes"]',
           style: {
-            'border-width': 3.5,
-            'font-size': 9.5,
+            'border-width': 4,
+            'font-size': 11,
+            'z-index': 60,
           },
         },
         {
@@ -427,12 +483,13 @@ export function BranchCytoscapeCanvas({
           selector: 'edge',
           style: {
             width: 'data(width)',
+            opacity: 'data(edgeOpacity)' as unknown as number,
             'line-color': 'data(edgeColor)',
             'line-style': 'data(lineStyle)' as unknown as cytoscape.Css.LineStyle,
             'target-arrow-color': 'data(edgeColor)',
             'target-arrow-shape': 'triangle',
             'curve-style': 'bezier',
-            'arrow-scale': 0.9,
+            'arrow-scale': 0.85,
             label: 'data(label)',
             'font-size': 8,
             'font-weight': 700,
@@ -447,8 +504,10 @@ export function BranchCytoscapeCanvas({
         {
           selector: 'edge[isSuspicious = "yes"]',
           style: {
+            opacity: 1,
             'font-size': 8.5,
             color: '#991b1b',
+            'z-index': 50,
           },
         },
         {
@@ -518,8 +577,8 @@ export function BranchCytoscapeCanvas({
 
     cy.on('dbltap', 'node', (evt) => {
       const raw = evt.target.data('raw') as BranchGraphNode;
-      if (raw && raw.entityType === 'account' && onSelectAccount) {
-        onSelectAccount(raw.id);
+      if (raw && raw.entityType === 'account' && onSelectAccountRef.current) {
+        onSelectAccountRef.current(raw.id);
       }
     });
 
@@ -542,7 +601,7 @@ export function BranchCytoscapeCanvas({
       cy.destroy();
       cyRef.current = null;
     };
-  }, [elements, graph, layoutMode, onSelectAccount]);
+  }, [elements, graph, layoutMode]);
 
   // Apply whole-graph highlight & smooth focus whenever `highlight` changes
   const applyHighlightOnCanvas = useCallback(
@@ -558,8 +617,10 @@ export function BranchCytoscapeCanvas({
 
       const nodeSet = new Set(highlight.nodeIds);
       const edgeSet = new Set(highlight.edgeIds);
+      const isSingleFocalAccountHighlight =
+        highlight.nodeIds.length === 1 && highlight.edgeIds.length === 0;
 
-      // Match edges either explicitly by id, by underlying transactionIds, or connecting two highlighted nodes
+      // Match edges either explicitly by id, by underlying transactionIds, incident to a single focal account, or connecting two highlighted nodes
       const matchedEdges = cy.edges().filter((ele) => {
         const id = ele.id();
         const src = ele.data('source');
@@ -567,6 +628,9 @@ export function BranchCytoscapeCanvas({
         const rawEdge = ele.data('raw') as BranchGraphEdge | undefined;
         if (edgeSet.has(id)) return true;
         if (rawEdge?.transactionIds?.some((txId) => edgeSet.has(txId))) return true;
+        if (isSingleFocalAccountHighlight && (nodeSet.has(src) || nodeSet.has(tgt))) {
+          return true;
+        }
         if (
           nodeSet.has(src) &&
           nodeSet.has(tgt) &&

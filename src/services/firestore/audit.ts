@@ -104,7 +104,7 @@ export async function runDashboardVsFirestoreAudit(params: {
     accounts: metrics.totalAccounts,
     transactions: metrics.totalTransactionsAnalysed,
     merchants: merchants.length || metrics.branch.total_merchants,
-    beneficiaries: metadata?.firestoreCollectionCounts?.beneficiaries ?? 120,
+    beneficiaries: metadata?.firestoreCollectionCounts?.beneficiaries ?? 20,
     devices: metrics.branch.total_devices,
     fraud_alerts: alerts.length,
     investigations: cases.length,

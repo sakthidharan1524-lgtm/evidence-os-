@@ -20,38 +20,39 @@ describe('Branch Intelligence Express API — Integration Tests', () => {
 
   beforeAll(() => {
     // Ensure a clean deterministic baseline before running API integration tests
-    seedOrResetBranchDataset({ forceReset: true, transactionCount: 5000 });
+    seedOrResetBranchDataset({ forceReset: true, transactionCount: 425 });
   });
 
   afterAll(() => {
     // Clean up any mutations made during tests so store returns to pristine deterministic baseline
-    seedOrResetBranchDataset({ forceReset: true, transactionCount: 5000 });
+    seedOrResetBranchDataset({ forceReset: true, transactionCount: 425 });
   });
 
   it('loads branch overview metrics and supports channel filtering', async () => {
     const res = await request(app).get('/api/v1/branch/overview');
     expect(res.status).toBe(200);
-    expect(res.body.metrics.totalAccounts).toBe(1000);
-    expect(res.body.metrics.totalTransactionsAnalysed).toBe(5000);
+    expect(res.body.metrics.totalAccounts).toBe(120);
+    expect(res.body.metrics.totalTransactionsAnalysed).toBe(425);
     expect(Array.isArray(res.body.alerts)).toBe(true);
     expect(res.body.alerts.length).toBeGreaterThan(0);
     expect(Array.isArray(res.body.clusters)).toBe(true);
     expect(Array.isArray(res.body.cases)).toBe(true);
+    expect(res.body.cases.length).toBeGreaterThanOrEqual(5);
 
     const filtered = await request(app).get('/api/v1/branch/overview?channel=UPI');
     expect(filtered.status).toBe(200);
-    expect(filtered.body.metrics.totalTransactionsAnalysed).toBeLessThan(5000);
+    expect(filtered.body.metrics.totalTransactionsAnalysed).toBeLessThan(425);
     expect(filtered.body.metrics.totalTransactionsAnalysed).toBeGreaterThan(0);
   });
 
-  it('serves complete Firestore sync payload with all 5,000 transactions and investigation notes', async () => {
+  it('serves complete Firestore sync payload with all 425 transactions and investigation notes', async () => {
     const res = await request(app).get('/api/v1/branch/firestore-payload');
     expect(res.status).toBe(200);
-    expect(res.body.accounts).toHaveLength(1000);
-    expect(res.body.transactions).toHaveLength(5000);
-    expect(res.body.merchants).toHaveLength(150);
-    expect(res.body.devices).toHaveLength(100);
-    expect(res.body.beneficiaries).toHaveLength(120);
+    expect(res.body.accounts).toHaveLength(120);
+    expect(res.body.transactions).toHaveLength(425);
+    expect(res.body.merchants).toHaveLength(20);
+    expect(res.body.devices).toHaveLength(24);
+    expect(res.body.beneficiaries).toHaveLength(20);
     expect(Array.isArray(res.body.alerts)).toBe(true);
     expect(Array.isArray(res.body.cases)).toBe(true);
     expect(Array.isArray(res.body.investigation_notes)).toBe(true);
@@ -60,16 +61,16 @@ describe('Branch Intelligence Express API — Integration Tests', () => {
   it('re-runs deterministic fraud detection cleanly via POST /api/v1/branch/rerun-detection', async () => {
     const res = await request(app).post('/api/v1/branch/rerun-detection');
     expect(res.status).toBe(200);
-    expect(res.body.message).toContain('Re-evaluated 1,000 accounts');
-    expect(res.body.metrics.totalTransactionsAnalysed).toBe(5000);
+    expect(res.body.message).toContain('Re-evaluated 120 accounts');
+    expect(res.body.metrics.totalTransactionsAnalysed).toBe(425);
   });
 
-  it('returns valid graph payloads for branch_overview and suspicious_network views', async () => {
+  it('returns valid full-fledged branch graph payloads for branch_overview and suspicious_network views', async () => {
     const overviewGraph = await request(app).get('/api/v1/branch/graph?viewMode=branch_overview');
     expect(overviewGraph.status).toBe(200);
     expect(overviewGraph.body.graph.viewMode).toBe('branch_overview');
-    expect(overviewGraph.body.graph.nodes.length).toBeGreaterThan(10);
-    expect(overviewGraph.body.graph.edges.length).toBeGreaterThan(10);
+    expect(overviewGraph.body.graph.nodes.length).toBeGreaterThanOrEqual(100);
+    expect(overviewGraph.body.graph.edges.length).toBeGreaterThanOrEqual(200);
 
     const suspGraph = await request(app).get('/api/v1/branch/graph?viewMode=suspicious_network');
     expect(suspGraph.status).toBe(200);
@@ -198,7 +199,7 @@ describe('Branch Intelligence Express API — Integration Tests', () => {
   it('returns consistent evaluation metrics and validates copilot inputs', async () => {
     const evalRes = await request(app).get('/api/v1/branch/evaluation');
     expect(evalRes.status).toBe(200);
-    expect(evalRes.body.report.transactionsAnalysed).toBe(5000);
+    expect(evalRes.body.report.transactionsAnalysed).toBe(425);
     expect(evalRes.body.report.negativeControlCheck.passed).toBe(true);
 
     const badCopilot = await request(app).post('/api/v1/branch/copilot').send({ question: '   ' });

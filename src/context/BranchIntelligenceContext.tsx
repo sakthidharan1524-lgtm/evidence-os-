@@ -124,6 +124,10 @@ interface BranchIntelligenceContextValue {
   handleSeedDataset: (forceReset?: boolean, transactionCount?: number) => Promise<void>;
   handleRerunDetection: () => Promise<void>;
   navigateToAccountInvestigation: (accountId: string) => void;
+  locateAccountOnNetworkGraph: (
+    accountId: string,
+    opts?: { viewMode?: GraphViewMode; navigateToGraph?: boolean }
+  ) => void;
   navigateToNetworkGraph: (opts: {
     viewMode: GraphViewMode;
     accountId?: string;
@@ -184,10 +188,10 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
 
   // Graph Controls
   const [graphViewMode, setGraphViewMode] = useState<GraphViewMode>('branch_overview');
-  const [graphFocalAccountId, setGraphFocalAccountId] = useState<string>('ACC-CBE-0108');
+  const [graphFocalAccountId, setGraphFocalAccountId] = useState<string>('ACC-CBE-0020');
   const [graphHopDepth, setGraphHopDepth] = useState<number>(1);
-  const [graphSourceAccountId, setGraphSourceAccountId] = useState<string>('ACC-CBE-0101');
-  const [graphTargetAccountId, setGraphTargetAccountId] = useState<string>('ACC-CBE-0945');
+  const [graphSourceAccountId, setGraphSourceAccountId] = useState<string>('ACC-CBE-0011');
+  const [graphTargetAccountId, setGraphTargetAccountId] = useState<string>('ACC-CBE-0098');
   const [graphClusterId, setGraphClusterId] = useState<string>('ALL');
   const [graphChannelFilter, setGraphChannelFilter] = useState<string>('ALL');
   const [graphRiskFilter, setGraphRiskFilter] = useState<string>('ALL');
@@ -197,7 +201,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
   const [graphHighlight, setGraphHighlight] = useState<BranchGraphHighlight | null>(null);
 
   // Account Investigation Controls
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('ACC-CBE-0108');
+  const [selectedAccountId, setSelectedAccountId] = useState<string>('ACC-CBE-0020');
   const [accountDetail, setAccountDetail] = useState<AccountInvestigationDetail | null>(null);
   const [accountLoading, setAccountLoading] = useState<boolean>(false);
 
@@ -334,7 +338,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
   }, [selectedAccountId, fetchAccountDetail]);
 
   const handleSeedDataset = useCallback(
-    async (forceReset: boolean = false, transactionCount: number = 5000) => {
+    async (forceReset: boolean = false, transactionCount: number = 425) => {
       try {
         setIsSeeding(true);
         setGraphHighlight(null);
@@ -392,9 +396,58 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
   const navigateToAccountInvestigation = useCallback(
     (accountId: string) => {
       setSelectedAccountId(accountId);
+      setGraphFocalAccountId(accountId);
       setActivePage('account-investigation');
     },
     [setActivePage]
+  );
+
+  const locateAccountOnNetworkGraph = useCallback(
+    (accountId: string, opts?: { viewMode?: GraphViewMode; navigateToGraph?: boolean }) => {
+      const targetViewMode = opts?.viewMode ?? 'branch_overview';
+      const shouldNavigate = opts?.navigateToGraph ?? true;
+
+      // Reset stale filters so the target account and its subgraph are guaranteed visible
+      setGraphClusterId('ALL');
+      setGraphChannelFilter('ALL');
+      setGraphRiskFilter('ALL');
+      setGraphSearchQuery('');
+      setSelectedAccountId(accountId);
+      setGraphFocalAccountId(accountId);
+      setGraphViewMode(targetViewMode);
+
+      if (targetViewMode === 'account_investigation') {
+        // Ego-graph mode already centers strictly on this account; clear any stale alert highlight
+        setGraphHighlight(null);
+      } else {
+        const linkedAlert = alerts.find(
+          (al) =>
+            al.primary_account_id === accountId || al.related_account_ids.includes(accountId)
+        );
+        const topAcc = metrics?.topSuspiciousAccounts.find((a) => a.account_id === accountId);
+
+        setGraphHighlight({
+          id: accountId,
+          alertId: linkedAlert?.alert_id,
+          clusterId: topAcc?.cluster_id || linkedAlert?.cluster_id,
+          title: topAcc
+            ? `${accountId} — ${topAcc.customer_name} (Risk ${topAcc.risk_score}/100)`
+            : `Account Neighborhood: ${accountId}`,
+          subtitle: linkedAlert
+            ? `Linked Alert ${linkedAlert.alert_id}: ${linkedAlert.category_label} • Showing account + all direct transaction corridors`
+            : `Highlighting ${accountId} and all direct branch counterparties inside the whole network`,
+          severity: topAcc?.risk_level ?? linkedAlert?.severity ?? 'High',
+          // Pass just the focal account ID with empty edgeIds so the canvas highlights it + every 1-hop incident edge & neighbor!
+          nodeIds: [accountId],
+          edgeIds: [],
+        });
+      }
+
+      if (shouldNavigate) {
+        setActivePage('transaction-network');
+      }
+    },
+    [alerts, metrics, setActivePage]
   );
 
   const navigateToNetworkGraph = useCallback(
@@ -405,9 +458,17 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
       sourceAccountId?: string;
       targetAccountId?: string;
     }) => {
+      // Clear stale highlight and filters so navigation never shows an old faded/unrelated graph
+      setGraphHighlight(null);
+      setGraphSearchQuery('');
+      setGraphChannelFilter('ALL');
+      setGraphRiskFilter('ALL');
+      setGraphClusterId(opts.clusterId ?? 'ALL');
       setGraphViewMode(opts.viewMode);
-      if (opts.accountId) setGraphFocalAccountId(opts.accountId);
-      if (opts.clusterId) setGraphClusterId(opts.clusterId);
+      if (opts.accountId) {
+        setGraphFocalAccountId(opts.accountId);
+        setSelectedAccountId(opts.accountId);
+      }
       if (opts.sourceAccountId) setGraphSourceAccountId(opts.sourceAccountId);
       if (opts.targetAccountId) setGraphTargetAccountId(opts.targetAccountId);
       setActivePage('transaction-network');
@@ -731,6 +792,7 @@ export function BranchIntelligenceProvider({ children }: { children: React.React
         handleSeedDataset,
         handleRerunDetection,
         navigateToAccountInvestigation,
+        locateAccountOnNetworkGraph,
         navigateToNetworkGraph,
         handleUpdateAlertStatus,
         handleRemediateAlert,

@@ -112,11 +112,11 @@ export function BranchGraphProblemsPanel({
 
   const handleHighlightLegitTradeCycle = () => {
     onHighlightCustomOnGraph({
-      id: 'LEGIT-CYCLE-0890',
+      id: 'LEGIT-CYCLE-0109',
       title: 'Verified Legitimate Supply-Chain Cycle (Negative Control)',
-      subtitle: 'ACC-CBE-0890 → ACC-CBE-0891 → ACC-CBE-0892 → ACC-CBE-0890 • 21-Day Trade Cycle (Not Flagged)',
+      subtitle: 'ACC-CBE-0109 → ACC-CBE-0110 → ACC-CBE-0111 → ACC-CBE-0109 • 38-Day Trade Cycle (Not Flagged)',
       severity: 'Low',
-      nodeIds: ['ACC-CBE-0890', 'ACC-CBE-0891', 'ACC-CBE-0892'],
+      nodeIds: ['ACC-CBE-0109', 'ACC-CBE-0110', 'ACC-CBE-0111'],
       edgeIds: [],
     });
   };
@@ -237,17 +237,17 @@ export function BranchGraphProblemsPanel({
               type="button"
               onClick={handleHighlightLegitTradeCycle}
               className={`w-full text-left p-2 rounded border transition-colors flex items-center justify-between gap-2 ${
-                activeHighlight?.id === 'LEGIT-CYCLE-0890'
+                activeHighlight?.id === 'LEGIT-CYCLE-0109'
                   ? 'bg-emerald-900 text-white border-emerald-950'
                   : 'bg-emerald-50/80 hover:bg-emerald-100/80 text-emerald-950 border-emerald-200'
               }`}
             >
               <div>
                 <div className="text-[10px] font-mono uppercase font-bold text-emerald-700">
-                  Negative Control • Legitimate 21-Day Trade Cycle (0 False Positives)
+                  Negative Control • Legitimate 38-Day Trade Cycle (0 False Positives)
                 </div>
                 <div className="text-[11px] font-semibold mt-0.5">
-                  ACC-CBE-0890 → ACC-CBE-0891 → ACC-CBE-0892 → ACC-CBE-0890
+                  ACC-CBE-0109 → ACC-CBE-0110 → ACC-CBE-0111 → ACC-CBE-0109
                 </div>
               </div>
               <span className="px-2 py-1 rounded bg-emerald-800 text-white text-[10px] font-semibold shrink-0">
